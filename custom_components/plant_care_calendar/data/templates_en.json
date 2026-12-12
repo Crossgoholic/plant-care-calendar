@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "language": "en",
+  "templates": [
+    {
+      "template_id": "lawn_sport",
+      "name": "Standard Lawn",
+      "plant_type": "lawn",
+      "description": "Classic family lawn care schedule including fertilizing, scarifying, topdressing, overseeding, and liming.",
+      "default_area_sqm": 150,
+      "rules": [
+        {
+          "rule_id": "lawn_spring_fert",
+          "care_type": "fertilize",
+          "title": "Spring Fertilizing",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Nitrogen-rich spring lawn fertilizer",
+          "dosage_per_sqm": 35,
+          "notes": "Apply when soil temperature reaches 8–10 °C and water afterwards."
+        },
+        {
+          "rule_id": "lawn_scarify",
+          "care_type": "scarify",
+          "title": "Scarifying",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Scarifier (2–3 mm depth)",
+          "notes": "Mow down to ~3 cm beforehand; soil should not be waterlogged."
+        },
+        {
+          "rule_id": "lawn_topdress_sand",
+          "care_type": "topdress_sand",
+          "title": "Topdressing (Sand)",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Washed quartz sand 0–2 mm",
+          "dosage_per_sqm": 3000,
+          "notes": "Brush in after scarifying or aerating."
+        },
+        {
+          "rule_id": "lawn_overseed",
+          "care_type": "overseed",
+          "title": "Overseeding Bare Spots",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 9],
+          "preferred_day": 22,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Sport & utility lawn seed mix",
+          "dosage_per_sqm": 25,
+          "notes": "Keep consistently moist for 2–3 weeks."
+        },
+        {
+          "rule_id": "lawn_summer_fert",
+          "care_type": "fertilize",
+          "title": "Summer Slow-Release Fertilizing",
+          "schedule_mode": "interval",
+          "interval_days": 56,
+          "active_months": [5, 6, 7, 8],
+          "lead_days": 7,
+          "product": "Slow-release NPK lawn fertilizer",
+          "dosage_per_sqm": 35,
+          "notes": "Avoid applying during midday heat or drought."
+        },
+        {
+          "rule_id": "lawn_autumn_fert",
+          "care_type": "fertilize",
+          "title": "Autumn Fertilizing (Potassium-rich)",
+          "schedule_mode": "seasonal_windows",
+          "months": [9, 10],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Autumn potassium lawn fertilizer",
+          "dosage_per_sqm": 35,
+          "notes": "Strengthens root frost resistance."
+        },
+        {
+          "rule_id": "lawn_lime",
+          "care_type": "lime",
+          "title": "Liming (pH Balance)",
+          "schedule_mode": "seasonal_windows",
+          "months": [11, 2],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Garden & lawn lime",
+          "dosage_per_sqm": 100,
+          "notes": "Apply only if soil pH < 6.0; keep 4–6 weeks apart from fertilizing."
+        }
+      ]
+    },
+    {
+      "template_id": "rose_shrub",
+      "name": "Garden & Shrub Roses",
+      "plant_type": "shrub",
+      "description": "Spring pruning, seasonal fertilizing, summer deadheading, and winter protection.",
+      "rules": [
+        {
+          "rule_id": "rose_prune_spring",
+          "care_type": "prune",
+          "title": "Main Spring Pruning",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Remove dead wood and cut stems back to 3–5 outward buds."
+        },
+        {
+          "rule_id": "rose_fert",
+          "care_type": "fertilize",
+          "title": "Rose Fertilizing",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organic rose fertilizer"
+        },
+        {
+          "rule_id": "rose_prune_summer",
+          "care_type": "prune",
+          "title": "Summer Deadheading",
+          "schedule_mode": "seasonal_windows",
+          "months": [7],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7
+        },
+        {
+          "rule_id": "rose_winter",
+          "care_type": "protect",
+          "title": "Winter Mounding & Protection",
+          "schedule_mode": "seasonal_windows",
+          "months": [11],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7
+        }
+      ]
+    },
+    {
+      "template_id": "houseplant_tropical",
+      "name": "Tropical Houseplant (Monstera / Ficus)",
+      "plant_type": "houseplant",
+      "description": "Regular watering and spring/summer liquid fertilizing with winter pause.",
+      "rules": [
+        {
+          "rule_id": "hp_water",
+          "care_type": "water",
+          "title": "Watering",
+          "schedule_mode": "interval",
+          "interval_days": 7,
+          "active_months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          "lead_days": 1,
+          "notes": "Let top 2–3 cm dry out before watering."
+        },
+        {
+          "rule_id": "hp_fert",
+          "care_type": "fertilize",
+          "title": "Liquid Fertilizing",
+          "schedule_mode": "interval",
+          "interval_days": 14,
+          "active_months": [3, 4, 5, 6, 7, 8, 9],
+          "lead_days": 3,
+          "product": "Liquid houseplant fertilizer"
+        },
+        {
+          "rule_id": "hp_repot",
+          "care_type": "repot",
+          "title": "Check Repotting",
+          "schedule_mode": "seasonal_windows",
+          "months": [3],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7
+        }
+      ]
+    }
+  ]
+}

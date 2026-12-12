@@ -1,0 +1,878 @@
+"""Search and import plant species from public open botanical & gardening sources."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime, timedelta
+import json
+import logging
+from pathlib import Path
+import time
+from typing import Any
+from urllib.parse import quote
+from uuid import uuid4
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import SCHEDULE_INTERVAL, SCHEDULE_SEASONAL
+
+_LOGGER = logging.getLogger(__name__)
+
+OPENPLANTDB_URL = "https://raw.githubusercontent.com/cwfrazier1/openplantdb/main/data/plants.json"
+OPENPLANTDB_CACHE_MAX_AGE_S = 30 * 24 * 3600
+USER_AGENT = "PlantCareCalendar-HomeAssistant/0.1 (+https://github.com/Crossgoholic/plant-care-calendar)"
+
+MONTH_NAME_MAP: dict[str, int] = {
+    "january": 1, "januar": 1, "jan": 1,
+    "february": 2, "februar": 2, "feb": 2,
+    "march": 3, "märz": 3, "maerz": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "may": 5, "mai": 5,
+    "june": 6, "juni": 6, "jun": 6,
+    "july": 7, "juli": 7, "jul": 7,
+    "august": 8, "aug": 8,
+    "september": 9, "sep": 9, "sept": 9,
+    "october": 10, "oktober": 10, "oct": 10, "okt": 10,
+    "november": 11, "nov": 11,
+    "december": 12, "dezember": 12, "dec": 12, "dez": 12,
+}
+
+# In-process caches so repeated searches are instant
+_OPENPLANTDB_MEMORY: dict[str, Any] = {"items": None, "loaded_at": 0.0}
+_OPENPLANTDB_LOCK = asyncio.Lock()
+_OPB_TOKEN_CACHE: dict[str, Any] = {"token": "", "expires_at": 0.0, "client_id": ""}
+
+
+def _make_rule(
+    care_type: str,
+    title: str,
+    *,
+    schedule_mode: str = SCHEDULE_SEASONAL,
+    months: list[int] | None = None,
+    interval_days: int | None = None,
+    active_months: list[int] | None = None,
+    repeat_years: int = 1,
+    lead_days: int = 7,
+    product: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    return {
+        "rule_id": f"pub_{uuid4().hex[:8]}",
+        "care_type": care_type,
+        "title": title,
+        "schedule_mode": schedule_mode,
+        "months": months or [],
+        "preferred_day": 15,
+        "window_display": "span",
+        "repeat_years": repeat_years,
+        "interval_days": interval_days,
+        "active_months": active_months or list(range(1, 13)),
+        "anchor_date": date.today().isoformat(),
+        "lead_days": lead_days,
+        "product": product,
+        "dosage_per_sqm": None,
+        "dosage_text": "",
+        "notes": notes,
+        "enabled": True,
+    }
+
+
+def _detect_plant_type_from_text(text: str) -> str:
+    low = text.lower()
+    if any(k in low for k in ("rasen", "lawn", "turf", "grasnarbe")):
+        return "lawn"
+    if any(k in low for k in ("hecke", "hedge", "liguster", "kirschlorbeer", "lebensbaum", "thuja")):
+        return "hedge"
+    if any(k in low for k in ("zimmerpflanze", "houseplant", "topfpflanze", "monstera", "orchidee", "ficus", "philodendron")):
+        return "houseplant"
+    if any(k in low for k in ("baum", "apfel", "birne", "kirsche", "pflaume", "tree", "malus", "prunus")):
+        return "tree"
+    if any(k in low for k in ("rose", "strauch", "hortensie", "rhododendron", "shrub", "bush", "beere", "himbeere", "johannisbeere")):
+        return "shrub"
+    if any(k in low for k in ("gemüse", "tomate", "gurke", "paprika", "karotte", "salat", "vegetable", "kohl", "zucchini")):
+        return "vegetable"
+    if any(k in low for k in ("staude", "kraut", "kräuter", "lavendel", "herb", "perennial", "blume", "flower")):
+        return "perennial"
+    return "custom"
+
+
+def _extract_months_from_text(text: str) -> list[int]:
+    low = text.lower()
+    found: set[int] = set()
+    for word, m in MONTH_NAME_MAP.items():
+        if word in low:
+            found.add(m)
+    return sorted(found)
+
+
+def default_rules_for_type(plant_type: str, summary: str = "", language: str = "de") -> list[dict[str, Any]]:
+    """Build sensible starter CareRules for a detected plant_type and description."""
+    is_de = language.lower().startswith("de")
+    mentioned_months = _extract_months_from_text(summary)
+
+    if plant_type == "lawn":
+        return [
+            _make_rule("fertilize", "Frühjahrsdüngung" if is_de else "Spring Fertilizing", months=[3, 4]),
+            _make_rule("scarify", "Vertikutieren" if is_de else "Scarifying", months=[4, 9]),
+            _make_rule("topdress_sand", "Sanden" if is_de else "Topdressing", months=[4]),
+            _make_rule("lime", "Kalken" if is_de else "Liming", months=[11]),
+        ]
+    if plant_type == "hedge":
+        return [
+            _make_rule("fertilize", "Frühjahrsdüngung" if is_de else "Spring Fertilizing", months=[4]),
+            _make_rule("prune", "Formschnitt" if is_de else "Trimming", months=[6, 9]),
+        ]
+    if plant_type == "tree":
+        prune_months = mentioned_months or [2, 3]
+        return [
+            _make_rule("prune", "Erhaltungs- / Rückschnitt" if is_de else "Pruning", months=prune_months[:3]),
+            _make_rule("fertilize", "Baumscheibe düngen" if is_de else "Fertilizing", months=[3, 4]),
+        ]
+    if plant_type == "houseplant":
+        return [
+            _make_rule(
+                "water",
+                "Gießen & Substrat prüfen" if is_de else "Watering",
+                schedule_mode=SCHEDULE_INTERVAL,
+                interval_days=7,
+                active_months=list(range(1, 13)),
+                lead_days=1,
+            ),
+            _make_rule(
+                "fertilize",
+                "Flüssigdüngen" if is_de else "Liquid Fertilizing",
+                schedule_mode=SCHEDULE_INTERVAL,
+                interval_days=14,
+                active_months=[3, 4, 5, 6, 7, 8, 9],
+                lead_days=3,
+            ),
+            _make_rule(
+                "repot",
+                "Umtopfen prüfen" if is_de else "Check Repotting",
+                months=[3, 4],
+                repeat_years=2,
+            ),
+        ]
+    if plant_type == "vegetable":
+        return [
+            _make_rule(
+                "water",
+                "Regelmäßig gießen" if is_de else "Watering",
+                schedule_mode=SCHEDULE_INTERVAL,
+                interval_days=4,
+                active_months=[5, 6, 7, 8, 9],
+                lead_days=1,
+            ),
+            _make_rule(
+                "fertilize",
+                "Nährstoffgabe / Düngen" if is_de else "Fertilizing",
+                schedule_mode=SCHEDULE_INTERVAL,
+                interval_days=14,
+                active_months=[5, 6, 7, 8],
+                lead_days=3,
+            ),
+        ]
+    # shrub / perennial / custom
+    prune_months = [m for m in mentioned_months if m in (2, 3, 4, 7, 8, 9, 10)] or [3, 4]
+    return [
+        _make_rule("prune", "Rückschnitt" if is_de else "Pruning", months=prune_months[:3]),
+        _make_rule("fertilize", "Düngen" if is_de else "Fertilizing", months=[4, 6]),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 1. Wikipedia (keyless, DE & EN)
+# ---------------------------------------------------------------------------
+
+
+async def search_wikipedia(
+    hass: HomeAssistant,
+    query: str,
+    *,
+    language: str = "de",
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Search Wikipedia articles for plant species without any API key."""
+    lang = "de" if language.lower().startswith("de") else "en"
+    session = async_get_clientsession(hass)
+    url = f"https://{lang}.wikipedia.org/w/api.php"
+    params = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrlimit": str(limit),
+        "prop": "extracts|pageimages|info",
+        "exintro": "1",
+        "explaintext": "1",
+        "exsentences": "4",
+        "inprop": "url",
+        "piprop": "thumbnail",
+        "pithumbsize": "240",
+        "format": "json",
+    }
+    async with session.get(
+        url,
+        params=params,
+        headers={"User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"Wikipedia HTTP {resp.status}")
+        data = await resp.json()
+
+    pages = list((data.get("query") or {}).get("pages", {}).values())
+    pages.sort(key=lambda p: p.get("index", 999))
+    hits: list[dict[str, Any]] = []
+    for p in pages:
+        title = str(p.get("title") or "")
+        extract = str(p.get("extract") or "").strip()
+        plant_type = _detect_plant_type_from_text(f"{title} {extract}")
+        hits.append(
+            {
+                "source": "wikipedia",
+                "source_id": f"{lang}:{p.get('pageid')}",
+                "common_name": title,
+                "scientific_name": "",
+                "category": plant_type,
+                "summary": extract[:280],
+                "image_url": (p.get("thumbnail") or {}).get("source", ""),
+                "source_url": p.get("fullurl", ""),
+                "details_ready": True,
+                "_raw": {
+                    "title": title,
+                    "extract": extract,
+                    "fullurl": p.get("fullurl", ""),
+                    "plant_type": plant_type,
+                },
+            }
+        )
+    return hits
+
+
+async def fetch_wikipedia_draft(
+    hass: HomeAssistant,
+    source_id: str,
+    *,
+    language: str = "de",
+) -> dict[str, Any]:
+    """Fetch full Wikipedia page summary for a given `<lang>:<pageid>`."""
+    if ":" in source_id:
+        lang, page_id = source_id.split(":", 1)
+    else:
+        lang, page_id = ("de" if language.startswith("de") else "en"), source_id
+    session = async_get_clientsession(hass)
+    url = f"https://{lang}.wikipedia.org/w/api.php"
+    params = {
+        "action": "query",
+        "pageids": page_id,
+        "prop": "extracts|pageimages|info",
+        "exintro": "1",
+        "explaintext": "1",
+        "inprop": "url",
+        "piprop": "thumbnail",
+        "pithumbsize": "320",
+        "format": "json",
+    }
+    async with session.get(
+        url,
+        params=params,
+        headers={"User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"Wikipedia HTTP {resp.status}")
+        data = await resp.json()
+
+    page = (data.get("query") or {}).get("pages", {}).get(str(page_id))
+    if not page:
+        raise ValueError(f"Wikipedia page {source_id} not found")
+    title = str(page.get("title") or source_id)
+    extract = str(page.get("extract") or "").strip()
+    plant_type = _detect_plant_type_from_text(f"{title} {extract}")
+    return {
+        "name": title,
+        "plant_type": plant_type,
+        "notes": f"{extract[:500]}\nQuelle: {page.get('fullurl', '')}".strip(),
+        "source": "wikipedia",
+        "source_id": source_id,
+        "source_url": page.get("fullurl", ""),
+        "image_url": (page.get("thumbnail") or {}).get("source", ""),
+        "rules": default_rules_for_type(plant_type, extract, language=language),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. OpenPlantDB (45k+ CC0 species, keyless, locally cached index)
+# ---------------------------------------------------------------------------
+
+
+def _compact_openplantdb_record(rec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "slug": rec.get("slug", ""),
+        "common_name": rec.get("common_name", ""),
+        "scientific_name": rec.get("scientific_name", ""),
+        "category": rec.get("category", ""),
+        "subcategory": rec.get("subcategory", ""),
+        "season": rec.get("season", ""),
+        "sow_method": rec.get("sow_method", ""),
+        "frost_tolerance": rec.get("frost_tolerance", ""),
+        "planting": rec.get("planting") or {},
+        "sun": rec.get("sun", ""),
+        "water": rec.get("water", ""),
+        "directions": rec.get("directions", ""),
+    }
+
+
+def _read_cache_file(path: Path) -> list[dict[str, Any]] | None:
+    if not path.exists():
+        return None
+    stat = path.stat()
+    if time.time() - stat.st_mtime > OPENPLANTDB_CACHE_MAX_AGE_S:
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_cache_file(path: Path, records: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+
+async def _ensure_openplantdb_index(hass: HomeAssistant, *, force_refresh: bool = False) -> list[dict[str, Any]]:
+    async with _OPENPLANTDB_LOCK:
+        if not force_refresh and _OPENPLANTDB_MEMORY["items"] is not None:
+            return _OPENPLANTDB_MEMORY["items"]
+
+        cache_path = Path(hass.config.path(".storage", "plant_care_calendar_openplantdb.json"))
+        if not force_refresh:
+            cached = await hass.async_add_executor_job(_read_cache_file, cache_path)
+            if cached is not None:
+                _OPENPLANTDB_MEMORY["items"] = cached
+                _OPENPLANTDB_MEMORY["loaded_at"] = time.time()
+                return cached
+
+        session = async_get_clientsession(hass)
+        async with session.get(
+            OPENPLANTDB_URL,
+            headers={"User-Agent": USER_AGENT},
+            timeout=aiohttp.ClientTimeout(total=60),
+        ) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"OpenPlantDB download failed: HTTP {resp.status}")
+            raw_text = await resp.text()
+
+        def _parse_and_trim(text: str) -> list[dict[str, Any]]:
+            parsed = json.loads(text)
+            return [_compact_openplantdb_record(r) for r in parsed if isinstance(r, dict) and r.get("slug")]
+
+        compact = await hass.async_add_executor_job(_parse_and_trim, raw_text)
+        await hass.async_add_executor_job(_write_cache_file, cache_path, compact)
+        _OPENPLANTDB_MEMORY["items"] = compact
+        _OPENPLANTDB_MEMORY["loaded_at"] = time.time()
+        return compact
+
+
+def _openplantdb_record_to_draft(rec: dict[str, Any], *, language: str = "de") -> dict[str, Any]:
+    is_de = language.lower().startswith("de")
+    cat = (rec.get("category") or "").lower()
+    sub = (rec.get("subcategory") or "").lower()
+    if cat in ("fruit",):
+        plant_type = "tree"
+    elif cat in ("berry",):
+        plant_type = "shrub"
+    elif cat in ("flower",):
+        plant_type = "perennial"
+    elif cat in ("vegetable", "herb"):
+        plant_type = "vegetable"
+    else:
+        plant_type = "custom"
+
+    rules: list[dict[str, Any]] = []
+
+    # Compute Central European planting month window from planting.anchor + weeks_from_anchor
+    planting = rec.get("planting") or {}
+    anchor = (planting.get("anchor") or "spring").lower()
+    weeks = planting.get("weeks_from_anchor") or {}
+    w_min = weeks.get("min")
+    w_max = weeks.get("max")
+    ref_date = date(date.today().year, 10, 15) if "fall" in anchor or "first" in anchor else date(date.today().year, 4, 15)
+    plant_months: list[int] = []
+    if w_min is not None or w_max is not None:
+        d1 = ref_date + timedelta(weeks=float(w_min if w_min is not None else w_max))
+        d2 = ref_date + timedelta(weeks=float(w_max if w_max is not None else w_min))
+        if d1 > d2:
+            d1, d2 = d2, d1
+        m_set = set()
+        cur = d1
+        while cur <= d2 and len(m_set) < 6:
+            m_set.add(cur.month)
+            cur += timedelta(days=20)
+        m_set.add(d2.month)
+        plant_months = sorted(m_set)
+    else:
+        plant_months = [4, 5]
+
+    sow_label = rec.get("sow_method") or "Pflanzung"
+    rules.append(
+        _make_rule(
+            "custom",
+            f"Aussaat / Pflanzung ({sow_label})" if is_de else f"Planting ({sow_label})",
+            months=plant_months,
+            notes=str(planting.get("note") or ""),
+        )
+    )
+
+    water = (rec.get("water") or "moderate").lower()
+    water_days = 3 if "high" in water else 14 if "low" in water else 7
+    rules.append(
+        _make_rule(
+            "water",
+            "Gießen" if is_de else "Watering",
+            schedule_mode=SCHEDULE_INTERVAL,
+            interval_days=water_days,
+            active_months=[4, 5, 6, 7, 8, 9],
+            lead_days=1,
+            notes=f"Wasserbedarf laut OpenPlantDB: {rec.get('water') or 'moderate'}",
+        )
+    )
+
+    rules.append(
+        _make_rule(
+            "fertilize",
+            "Düngen (Wachstumsphase)" if is_de else "Growing-Season Fertilizing",
+            months=[4, 6] if plant_type != "vegetable" else [5, 7],
+        )
+    )
+
+    frost = (rec.get("frost_tolerance") or "").lower()
+    if frost in ("tender", "half-hardy") and (rec.get("season") or "").lower() == "perennial":
+        rules.append(
+            _make_rule(
+                "protect",
+                "Winterschutz anbringen" if is_de else "Winter Protection",
+                months=[10, 11],
+                notes=f"Frosttoleranz: {frost}",
+            )
+        )
+
+    notes_parts = [
+        f"Botanisch: {rec.get('scientific_name')}" if rec.get("scientific_name") else "",
+        f"Kategorie: {cat}" + (f" ({sub})" if sub else ""),
+        f"Sonne: {rec.get('sun') or '—'} | Wasser: {rec.get('water') or '—'} | Frost: {rec.get('frost_tolerance') or '—'}",
+        str(rec.get("directions") or "").strip(),
+        f"Quelle: OpenPlantDB ({rec.get('slug')})",
+    ]
+    return {
+        "name": rec.get("common_name") or rec.get("slug"),
+        "plant_type": plant_type,
+        "notes": "\n".join(p for p in notes_parts if p),
+        "source": "openplantdb",
+        "source_id": rec.get("slug"),
+        "source_url": f"https://github.com/cwfrazier1/openplantdb/blob/main/data/plants.json",
+        "image_url": "",
+        "rules": rules,
+    }
+
+
+async def search_openplantdb(
+    hass: HomeAssistant,
+    query: str,
+    *,
+    limit: int = 12,
+    force_refresh: bool = False,
+) -> list[dict[str, Any]]:
+    """Search the locally cached CC0 OpenPlantDB index."""
+    items = await _ensure_openplantdb_index(hass, force_refresh=force_refresh)
+    q = query.strip().lower()
+    matches: list[tuple[int, dict[str, Any]]] = []
+    for rec in items:
+        cname = rec["common_name"].lower()
+        sname = rec["scientific_name"].lower()
+        cat = f"{rec['category']} {rec['subcategory']}".lower()
+        if q in cname or q in sname or q in cat:
+            score = 0 if cname.startswith(q) else 1 if q in cname else 2
+            matches.append((score, rec))
+            if len(matches) >= limit * 4:
+                break
+    matches.sort(key=lambda pair: (pair[0], len(pair[1]["common_name"]), pair[1]["common_name"]))
+    hits: list[dict[str, Any]] = []
+    for _, rec in matches[:limit]:
+        hits.append(
+            {
+                "source": "openplantdb",
+                "source_id": rec["slug"],
+                "common_name": rec["common_name"],
+                "scientific_name": rec["scientific_name"],
+                "category": f"{rec['category']} / {rec['subcategory']}".strip(" /"),
+                "summary": (rec.get("directions") or "")[:240],
+                "image_url": "",
+                "source_url": "https://github.com/cwfrazier1/openplantdb",
+                "details_ready": True,
+            }
+        )
+    return hits
+
+
+async def fetch_openplantdb_draft(
+    hass: HomeAssistant,
+    slug: str,
+    *,
+    language: str = "de",
+) -> dict[str, Any]:
+    items = await _ensure_openplantdb_index(hass)
+    for rec in items:
+        if rec["slug"] == slug:
+            return _openplantdb_record_to_draft(rec, language=language)
+    raise ValueError(f"OpenPlantDB slug not found: {slug}")
+
+
+# ---------------------------------------------------------------------------
+# 3. Perenual (optional API key)
+# ---------------------------------------------------------------------------
+
+
+async def search_perenual(
+    hass: HomeAssistant,
+    query: str,
+    api_key: str,
+    *,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    if not api_key:
+        return []
+    session = async_get_clientsession(hass)
+    url = "https://perenual.com/api/v2/species-list"
+    async with session.get(
+        url,
+        params={"key": api_key, "q": query},
+        headers={"User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"Perenual HTTP {resp.status}")
+        data = await resp.json()
+
+    hits: list[dict[str, Any]] = []
+    for item in (data.get("data") or [])[:limit]:
+        sci = item.get("scientific_name") or []
+        sci_str = sci[0] if isinstance(sci, list) and sci else str(sci or "")
+        img = (item.get("default_image") or {}).get("thumbnail") or ""
+        hits.append(
+            {
+                "source": "perenual",
+                "source_id": str(item["id"]),
+                "common_name": item.get("common_name") or sci_str or str(item["id"]),
+                "scientific_name": sci_str,
+                "category": item.get("cycle") or "plant",
+                "summary": f"Watering: {item.get('watering') or '—'} | Sun: {', '.join(item.get('sunlight') or [])}",
+                "image_url": img,
+                "source_url": f"https://perenual.com/plant-species-database-finder/species/{item['id']}",
+                "details_ready": False,
+            }
+        )
+    return hits
+
+
+async def fetch_perenual_draft(
+    hass: HomeAssistant,
+    species_id: str,
+    api_key: str,
+    *,
+    language: str = "de",
+) -> dict[str, Any]:
+    if not api_key:
+        raise ValueError("Perenual API key is not configured")
+    is_de = language.lower().startswith("de")
+    session = async_get_clientsession(hass)
+    url = f"https://perenual.com/api/v2/species/details/{quote(species_id)}"
+    async with session.get(
+        url,
+        params={"key": api_key},
+        headers={"User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"Perenual details HTTP {resp.status}")
+        d = await resp.json()
+
+    name = str(d.get("common_name") or species_id).title()
+    sci = d.get("scientific_name") or []
+    sci_str = sci[0] if isinstance(sci, list) and sci else str(sci or "")
+    ptype_raw = f"{d.get('type') or ''} {d.get('cycle') or ''} {' '.join(d.get('attracts') or [])}"
+    plant_type = _detect_plant_type_from_text(f"{name} {ptype_raw}")
+    if d.get("indoor"):
+        plant_type = "houseplant"
+
+    rules: list[dict[str, Any]] = []
+    pruning_raw = d.get("pruning_month") or []
+    pruning_months = sorted(
+        {MONTH_NAME_MAP[str(m).strip().lower()] for m in pruning_raw if str(m).strip().lower() in MONTH_NAME_MAP}
+    )
+    if pruning_months:
+        rules.append(
+            _make_rule(
+                "prune",
+                "Schneiden (Perenual-Empfehlung)" if is_de else "Pruning",
+                months=pruning_months,
+            )
+        )
+
+    watering_raw = str(d.get("watering") or "Average").lower()
+    w_days = 4 if "frequent" in watering_raw else 14 if "minimum" in watering_raw else 7
+    rules.append(
+        _make_rule(
+            "water",
+            "Gießen" if is_de else "Watering",
+            schedule_mode=SCHEDULE_INTERVAL,
+            interval_days=w_days,
+            active_months=list(range(1, 13)) if d.get("indoor") else [4, 5, 6, 7, 8, 9],
+            lead_days=1,
+            notes=f"Perenual Watering: {d.get('watering') or 'Average'}",
+        )
+    )
+    rules.append(
+        _make_rule(
+            "fertilize",
+            "Düngen" if is_de else "Fertilizing",
+            months=[4, 6] if not d.get("indoor") else [3, 5, 7, 9],
+        )
+    )
+
+    notes_parts = [
+        f"Botanisch: {sci_str}" if sci_str else "",
+        f"Licht: {', '.join(d.get('sunlight') or [])}" if d.get("sunlight") else "",
+        str(d.get("description") or "")[:450],
+        f"Quelle: Perenual #{species_id}",
+    ]
+    return {
+        "name": name,
+        "plant_type": plant_type,
+        "notes": "\n".join(p for p in notes_parts if p),
+        "source": "perenual",
+        "source_id": species_id,
+        "source_url": f"https://perenual.com/plant-species-database-finder/species/{species_id}",
+        "image_url": (d.get("default_image") or {}).get("medium_url") or "",
+        "rules": rules,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. OpenPlantbook (optional Client ID + Secret)
+# ---------------------------------------------------------------------------
+
+
+async def _get_openplantbook_token(hass: HomeAssistant, client_id: str, client_secret: str) -> str:
+    if (
+        _OPB_TOKEN_CACHE["token"]
+        and _OPB_TOKEN_CACHE["client_id"] == client_id
+        and time.time() < _OPB_TOKEN_CACHE["expires_at"] - 60
+    ):
+        return _OPB_TOKEN_CACHE["token"]
+
+    session = async_get_clientsession(hass)
+    async with session.post(
+        "https://open.plantbook.io/api/v1/token/",
+        json={"client_id": client_id, "client_secret": client_secret},
+        headers={"User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"OpenPlantbook auth HTTP {resp.status}")
+        data = await resp.json()
+
+    token = data["access_token"]
+    expires = int(data.get("expires_in") or 3600)
+    _OPB_TOKEN_CACHE.update({"token": token, "expires_at": time.time() + expires, "client_id": client_id})
+    return token
+
+
+async def search_openplantbook(
+    hass: HomeAssistant,
+    query: str,
+    client_id: str,
+    client_secret: str,
+    *,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    if not client_id or not client_secret:
+        return []
+    token = await _get_openplantbook_token(hass, client_id, client_secret)
+    session = async_get_clientsession(hass)
+    async with session.get(
+        "https://open.plantbook.io/api/v1/plant/search/",
+        params={"alias": query},
+        headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"OpenPlantbook search HTTP {resp.status}")
+        data = await resp.json()
+
+    results = data.get("results") or (data if isinstance(data, list) else [])
+    hits: list[dict[str, Any]] = []
+    for item in results[:limit]:
+        pid = str(item.get("pid") or item.get("alias") or "")
+        hits.append(
+            {
+                "source": "openplantbook",
+                "source_id": pid,
+                "common_name": str(item.get("display_pid") or pid),
+                "scientific_name": pid,
+                "category": "houseplant",
+                "summary": f"OpenPlantbook Profil ({pid})",
+                "image_url": item.get("image_url") or "",
+                "source_url": f"https://open.plantbook.io/",
+                "details_ready": False,
+            }
+        )
+    return hits
+
+
+async def fetch_openplantbook_draft(
+    hass: HomeAssistant,
+    pid: str,
+    client_id: str,
+    client_secret: str,
+    *,
+    language: str = "de",
+) -> dict[str, Any]:
+    if not client_id or not client_secret:
+        raise ValueError("OpenPlantbook credentials are not configured")
+    is_de = language.lower().startswith("de")
+    token = await _get_openplantbook_token(hass, client_id, client_secret)
+    session = async_get_clientsession(hass)
+    lang = "de" if is_de else "en"
+    async with session.get(
+        f"https://open.plantbook.io/api/v1/plant/detail/{quote(pid)}/",
+        params={"lang": lang},
+        headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
+        timeout=aiohttp.ClientTimeout(total=12),
+    ) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"OpenPlantbook detail HTTP {resp.status}")
+        d = await resp.json()
+
+    min_m = d.get("min_soil_moist")
+    max_m = d.get("max_soil_moist")
+    water_days = 5 if (min_m is not None and min_m >= 30) else 10 if (min_m is not None and min_m <= 15) else 7
+
+    rules = [
+        _make_rule(
+            "water",
+            "Gießen & Bodenfeuchte prüfen" if is_de else "Watering",
+            schedule_mode=SCHEDULE_INTERVAL,
+            interval_days=water_days,
+            active_months=list(range(1, 13)),
+            lead_days=1,
+            notes=f"Ziel-Bodenfeuchte: {min_m}–{max_m} %" if min_m is not None else "",
+        ),
+        _make_rule(
+            "fertilize",
+            "Flüssigdüngen" if is_de else "Liquid Fertilizing",
+            schedule_mode=SCHEDULE_INTERVAL,
+            interval_days=14,
+            active_months=[3, 4, 5, 6, 7, 8, 9],
+            lead_days=3,
+            notes=f"Ziel-Leitwert (EC): {d.get('min_soil_ec')}–{d.get('max_soil_ec')} µS/cm"
+            if d.get("min_soil_ec") is not None
+            else "",
+        ),
+        _make_rule(
+            "repot",
+            "Umtopfen prüfen" if is_de else "Check Repotting",
+            months=[3, 4],
+            repeat_years=2,
+        ),
+    ]
+    notes = (
+        f"OpenPlantbook: {d.get('display_pid') or pid}\n"
+        f"Temp: {d.get('min_temp')}–{d.get('max_temp')} °C | "
+        f"Licht: {d.get('min_light_lux')}–{d.get('max_light_lux')} lx | "
+        f"Bodenfeuchte: {min_m}–{max_m} %"
+    )
+    return {
+        "name": str(d.get("display_pid") or pid),
+        "plant_type": "houseplant",
+        "notes": notes,
+        "source": "openplantbook",
+        "source_id": pid,
+        "source_url": "https://open.plantbook.io/",
+        "image_url": d.get("image_url") or "",
+        "rules": rules,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Unified Dispatcher
+# ---------------------------------------------------------------------------
+
+
+async def search_public_sources(
+    hass: HomeAssistant,
+    query: str,
+    *,
+    source: str = "all",
+    language: str = "de",
+    perenual_api_key: str = "",
+    openplantbook_client_id: str = "",
+    openplantbook_client_secret: str = "",
+    limit: int = 8,
+    force_refresh_openplantdb: bool = False,
+) -> dict[str, Any]:
+    """Query one or all enabled public plant sources and return unified hits + non-fatal source errors."""
+    q = query.strip()
+    if not q:
+        return {"hits": [], "errors": {}, "enabled_sources": []}
+
+    tasks: dict[str, Any] = {}
+    if source in ("all", "wikipedia"):
+        tasks["wikipedia"] = search_wikipedia(hass, q, language=language, limit=limit)
+    if source in ("all", "openplantdb"):
+        tasks["openplantdb"] = search_openplantdb(hass, q, limit=limit, force_refresh=force_refresh_openplantdb)
+    if source in ("all", "perenual") and perenual_api_key:
+        tasks["perenual"] = search_perenual(hass, q, perenual_api_key, limit=limit)
+    if source in ("all", "openplantbook") and openplantbook_client_id and openplantbook_client_secret:
+        tasks["openplantbook"] = search_openplantbook(
+            hass, q, openplantbook_client_id, openplantbook_client_secret, limit=limit
+        )
+
+    results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    hits: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+    for src_name, res in zip(tasks.keys(), results):
+        if isinstance(res, Exception):
+            _LOGGER.warning("Public plant source '%s' search failed: %s", src_name, res)
+            errors[src_name] = str(res)
+        else:
+            hits.extend(res)
+
+    return {
+        "hits": hits,
+        "errors": errors,
+        "enabled_sources": list(tasks.keys()),
+    }
+
+
+async def preview_public_plant_draft(
+    hass: HomeAssistant,
+    source: str,
+    source_id: str,
+    *,
+    language: str = "de",
+    perenual_api_key: str = "",
+    openplantbook_client_id: str = "",
+    openplantbook_client_secret: str = "",
+) -> dict[str, Any]:
+    """Fetch full species metadata and convert it into an editable Plant draft."""
+    if source == "wikipedia":
+        return await fetch_wikipedia_draft(hass, source_id, language=language)
+    if source == "openplantdb":
+        return await fetch_openplantdb_draft(hass, source_id, language=language)
+    if source == "perenual":
+        return await fetch_perenual_draft(hass, source_id, perenual_api_key, language=language)
+    if source == "openplantbook":
+        return await fetch_openplantbook_draft(
+            hass, source_id, openplantbook_client_id, openplantbook_client_secret, language=language
+        )
+    raise ValueError(f"Unsupported public source: {source}")

@@ -1,0 +1,116 @@
+get_tasks:
+  name: Pflegeaufgaben abrufen
+  description: Ruft geplante, fällige, überfällige oder erledigte Pflegeaufgaben für einzelne Pflanzen, Bereiche oder Zeiträume ab.
+  fields:
+    plant_id:
+      name: Pflanzen-ID
+      description: Eindeutige ID der Pflanze oder Rasenfläche (optional).
+      selector:
+        text:
+    plant_name:
+      name: Pflanzenname
+      description: Anzeigename der Pflanze (optional, alternativ zu plant_id).
+      selector:
+        text:
+    area_id:
+      name: Bereichs-ID
+      description: Filter nach Bereichs-ID (optional).
+      selector:
+        text:
+    area_name:
+      name: Bereichsname
+      description: Filter nach Bereichsname (optional).
+      selector:
+        text:
+    care_type:
+      name: Pflegeart
+      description: Filter nach Pflegeart (optional).
+      selector:
+        select:
+          options:
+            - fertilize
+            - prune
+            - scarify
+            - topdress_sand
+            - lime
+            - water
+            - repot
+            - overseed
+            - protect
+            - custom
+    status:
+      name: Status-Filter
+      default: all
+      selector:
+        select:
+          options:
+            - all
+            - open
+            - overdue
+            - due
+            - upcoming
+            - scheduled
+            - history
+    days_ahead:
+      name: Vorschau (Tage)
+      description: Begrenzt die Ausgabe auf die nächsten N Tage (überfällige Aufgaben bleiben enthalten).
+      selector:
+        number:
+          min: 0
+          max: 365
+    include_history:
+      name: Historie einschließen
+      default: false
+      selector:
+        boolean:
+
+complete_task:
+  name: Pflegeaufgabe erledigen
+  description: Markiert eine Pflegeaufgabe als erledigt, speichert sie in der Historie und berechnet den nächsten Termin.
+  fields:
+    task_id:
+      name: Aufgaben-ID
+      description: Eindeutige task_id aus get_tasks oder ToDo-Liste (optional, falls plant_id + rule_id angegeben).
+      selector:
+        text:
+    plant_id:
+      name: Pflanzen-ID
+      selector:
+        text:
+    rule_id:
+      name: Regel-ID
+      selector:
+        text:
+    performed_at:
+      name: Erledigungsdatum (YYYY-MM-DD)
+      selector:
+        date:
+    amount_used:
+      name: Verwendete Menge
+      selector:
+        text:
+    note:
+      name: Notiz
+      selector:
+        text:
+
+skip_task:
+  name: Pflegeaufgabe überspringen
+  description: Überspringt den aktuellen Zyklus einer Pflegeaufgabe bewusst und plant den nächsten Termin.
+  fields:
+    task_id:
+      name: Aufgaben-ID
+      selector:
+        text:
+    plant_id:
+      name: Pflanzen-ID
+      selector:
+        text:
+    rule_id:
+      name: Regel-ID
+      selector:
+        text:
+    note:
+      name: Begründung / Notiz
+      selector:
+        text:

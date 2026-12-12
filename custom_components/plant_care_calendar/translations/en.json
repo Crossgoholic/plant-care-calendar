@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Plant Care Calendar",
+        "description": "Configure language, per-plant Home Assistant devices, multi-year calendar horizon, weather hints, and optional API credentials for public plant sources.",
+        "data": {
+          "title": "Name",
+          "language": "Language",
+          "per_plant_devices": "Create dedicated HA device & sensors per plant",
+          "default_lead_days": "Default ToDo lead time (days)",
+          "calendar_horizon_years": "Calendar planning horizon (years)",
+          "weather_entity": "Weather entity (optional)",
+          "temperature_entity": "Temperature sensor (optional for frost hints)",
+          "perenual_api_key": "Perenual API Key (optional)",
+          "openplantbook_client_id": "OpenPlantbook Client ID (optional)",
+          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Plant Care Calendar is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Plant Care Options",
+        "data": {
+          "language": "Language",
+          "per_plant_devices": "Create dedicated HA device & sensors per plant",
+          "default_lead_days": "Default ToDo lead time (days)",
+          "calendar_horizon_years": "Calendar planning horizon (years)",
+          "weather_entity": "Weather entity (optional)",
+          "temperature_entity": "Temperature sensor (optional)",
+          "perenual_api_key": "Perenual API Key (optional)",
+          "openplantbook_client_id": "OpenPlantbook Client ID (optional)",
+          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)"
+        }
+      }
+    }
+  }
+}

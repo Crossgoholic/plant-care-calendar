@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Pflanzenpflege Kalender einrichten",
+        "description": "Konfiguriere Sprache, Einzelpflanzen-Geräte, mehrjährigen Planungshorizont, Wetterhinweise und optionale API-Schlüssel für öffentliche Pflanzenquellen.",
+        "data": {
+          "title": "Name",
+          "language": "Sprache",
+          "per_plant_devices": "Eigene HA-Geräte & Sensoren je Pflanze anlegen",
+          "default_lead_days": "Standard-Vorlaufzeit für ToDo-Liste (Tage)",
+          "calendar_horizon_years": "Planungshorizont im Kalender (Jahre)",
+          "weather_entity": "Wetter-Entität (optional für Hinweise)",
+          "temperature_entity": "Temperatur-Sensor (optional für Frostwarnung)",
+          "perenual_api_key": "Perenual API-Key (optional, für Perenual-Suche)",
+          "openplantbook_client_id": "OpenPlantbook Client-ID (optional)",
+          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Pflanzenpflege Kalender ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Pflanzenpflege Optionen",
+        "data": {
+          "language": "Sprache",
+          "per_plant_devices": "Eigene HA-Geräte & Sensoren je Pflanze anlegen",
+          "default_lead_days": "Standard-Vorlaufzeit für ToDo-Liste (Tage)",
+          "calendar_horizon_years": "Planungshorizont im Kalender (Jahre)",
+          "weather_entity": "Wetter-Entität (optional)",
+          "temperature_entity": "Temperatur-Sensor (optional)",
+          "perenual_api_key": "Perenual API-Key (optional)",
+          "openplantbook_client_id": "OpenPlantbook Client-ID (optional)",
+          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+        }
+      }
+    }
+  }
+}

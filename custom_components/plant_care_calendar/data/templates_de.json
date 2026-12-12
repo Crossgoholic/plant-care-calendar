@@ -1,0 +1,738 @@
+{
+  "schema_version": 1,
+  "language": "de",
+  "templates": [
+    {
+      "template_id": "lawn_sport",
+      "name": "Gebrauchsrasen",
+      "plant_type": "lawn",
+      "description": "Klassischer Familien- und Spielrasen (DACH-Pflegeplan mit Düngen, Vertikutieren, Sanden, Kalken & Nachsaat).",
+      "default_area_sqm": 150,
+      "rules": [
+        {
+          "rule_id": "lawn_spring_fert",
+          "care_type": "fertilize",
+          "title": "Frühjahrsdüngung (Startdünger)",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Stickstoffbetonter Frühjahrs-Rasendünger (organisch-mineralisch)",
+          "dosage_per_sqm": 35,
+          "notes": "Bei Bodentemperatur ab 8–10 °C auf trockenen Rasen ausbringen, anschließend wässern."
+        },
+        {
+          "rule_id": "lawn_scarify",
+          "care_type": "scarify",
+          "title": "Vertikutieren",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Vertikutierer (2–3 mm Arbeitstiefe)",
+          "notes": "Vorher auf ca. 3 cm mähen; Boden sollte abgetrocknet sein. Filz und Moos gründlich abharken."
+        },
+        {
+          "rule_id": "lawn_topdress_sand",
+          "care_type": "topdress_sand",
+          "title": "Sanden (Topdressing)",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Gewaschener Quarzsand 0–2 mm",
+          "dosage_per_sqm": 3000,
+          "notes": "Direkt nach dem Vertikutieren oder Aerifizieren mit Rasenrakel einarbeiten."
+        },
+        {
+          "rule_id": "lawn_overseed",
+          "care_type": "overseed",
+          "title": "Nachsäen kahler Stellen",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 9],
+          "preferred_day": 22,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Sport- & Spielrasen Nachsaat-Mischung (RSM 3.2)",
+          "dosage_per_sqm": 25,
+          "notes": "Nach dem Vertikutieren/Sanden ausbringen, leicht einharken und 2–3 Wochen feucht halten."
+        },
+        {
+          "rule_id": "lawn_summer_fert",
+          "care_type": "fertilize",
+          "title": "Sommerdüngung (Langzeit)",
+          "schedule_mode": "interval",
+          "interval_days": 56,
+          "active_months": [5, 6, 7, 8],
+          "lead_days": 7,
+          "product": "Langzeit-Rasendünger NPK",
+          "dosage_per_sqm": 35,
+          "notes": "Nicht bei praller Mittagshitze oder Trockenstress düngen; nach Ausbringung beregnen."
+        },
+        {
+          "rule_id": "lawn_autumn_fert",
+          "care_type": "fertilize",
+          "title": "Herbstdüngung (Kaliumbetont)",
+          "schedule_mode": "seasonal_windows",
+          "months": [9, 10],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Kaliumbetonter Herbst-Rasendünger",
+          "dosage_per_sqm": 35,
+          "notes": "Stärkt Zellwände für Frostresistenz im Winter."
+        },
+        {
+          "rule_id": "lawn_lime",
+          "care_type": "lime",
+          "title": "Kalken (pH-Wert Ausgleich)",
+          "schedule_mode": "seasonal_windows",
+          "months": [11, 2],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Kohlensaurer Garten- & Rasenkalk",
+          "dosage_per_sqm": 100,
+          "notes": "Nur bei pH-Wert < 6,0 ausbringen. Mindestens 4–6 Wochen Abstand zur Düngung einhalten."
+        }
+      ]
+    },
+    {
+      "template_id": "lawn_ornamental",
+      "name": "Zierrasen",
+      "plant_type": "lawn",
+      "description": "Feinblättriger Zierrasen mit intensiver Nährstoff- und Bodenpflege.",
+      "default_area_sqm": 100,
+      "rules": [
+        {
+          "rule_id": "orn_fert_interval",
+          "care_type": "fertilize",
+          "title": "Rasendüngung",
+          "schedule_mode": "interval",
+          "interval_days": 42,
+          "active_months": [3, 4, 5, 6, 7, 8, 9],
+          "lead_days": 5,
+          "product": "Feinkörniger Zierrasendünger",
+          "dosage_per_sqm": 30,
+          "notes": "Regelmäßig alle 6 Wochen in der Wachstumsperiode."
+        },
+        {
+          "rule_id": "orn_scarify",
+          "care_type": "scarify",
+          "title": "Vertikutieren",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Maximal 2 mm tief vertikutieren, um feine Gräser nicht auszureißen."
+        },
+        {
+          "rule_id": "orn_sand",
+          "care_type": "topdress_sand",
+          "title": "Sanden",
+          "schedule_mode": "seasonal_windows",
+          "months": [5],
+          "preferred_day": 10,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Quarzsand 0–1 mm",
+          "dosage_per_sqm": 4000,
+          "notes": "Für ebenen Rasenfilz und bessere Wasserdurchlässigkeit."
+        },
+        {
+          "rule_id": "orn_lime",
+          "care_type": "lime",
+          "title": "Kalken",
+          "schedule_mode": "seasonal_windows",
+          "months": [11],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Algenkalk / Kohlensaurer Kalk",
+          "dosage_per_sqm": 80,
+          "notes": "Vorher Boden-pH prüfen."
+        }
+      ]
+    },
+    {
+      "template_id": "lawn_shade",
+      "name": "Schattenrasen",
+      "plant_type": "lawn",
+      "description": "Rasenfläche unter Bäumen oder an Nordseiten mit erhöhter Moosneigung.",
+      "default_area_sqm": 80,
+      "rules": [
+        {
+          "rule_id": "shade_fert",
+          "care_type": "fertilize",
+          "title": "Düngen (kaliumreich & eisenhaltig)",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Schattenrasendünger",
+          "dosage_per_sqm": 35,
+          "notes": "Weniger Stickstoff als beim Spielrasen verhindert weiches Vergeilen."
+        },
+        {
+          "rule_id": "shade_scarify",
+          "care_type": "scarify",
+          "title": "Sanft Vertikutieren / Entmoosen",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Vorzugsweise Lüfterwalze statt tiefer Messer nutzen."
+        },
+        {
+          "rule_id": "shade_sand",
+          "care_type": "topdress_sand",
+          "title": "Sanden gegen Staunässe",
+          "schedule_mode": "seasonal_windows",
+          "months": [5],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Quarzsand 0–2 mm",
+          "dosage_per_sqm": 3000,
+          "notes": "Verbessert Drainage im schattigen Bereich."
+        },
+        {
+          "rule_id": "shade_lime",
+          "care_type": "lime",
+          "title": "Kalken gegen Moos & Versauerung",
+          "schedule_mode": "seasonal_windows",
+          "months": [2, 11],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Kohlensaurer Rasenkalk",
+          "dosage_per_sqm": 120,
+          "notes": "Schattige Böden versauern schneller; pH 6,0–6,5 anstreben."
+        }
+      ]
+    },
+    {
+      "template_id": "rose_shrub",
+      "name": "Beet- & Strauchrosen",
+      "plant_type": "shrub",
+      "description": "Klassische Rosenpflege mit Frühjahrsschnitt zur Forsythienblüte, Düngung und Winterschutz.",
+      "rules": [
+        {
+          "rule_id": "rose_prune_spring",
+          "care_type": "prune",
+          "title": "Hauptschnitt (Forsythienblüte)",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Totes Holz entfernen, Triebe auf 3–5 nach außen zeigende Augen einkürzen."
+        },
+        {
+          "rule_id": "rose_fert",
+          "care_type": "fertilize",
+          "title": "Rosendünger einarbeiten",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organischer Rosendünger / Hornspäne",
+          "dosage_text": "ca. 50–80 g je Strauch",
+          "notes": "Ab Juli nicht mehr stickstoffbetont düngen, damit Triebe ausreifen."
+        },
+        {
+          "rule_id": "rose_prune_summer",
+          "care_type": "prune",
+          "title": "Sommerschnitt (Verblühtes)",
+          "schedule_mode": "seasonal_windows",
+          "months": [7],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Verblühte Dolden bis zum ersten vollentwickelten fünfzähligen Blatt zurückschneiden."
+        },
+        {
+          "rule_id": "rose_winter",
+          "care_type": "protect",
+          "title": "Anhäufeln & Winterschutz",
+          "schedule_mode": "seasonal_windows",
+          "months": [11],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Veredelungsstelle ca. 15–20 cm hoch mit Erde/Kompost anhäufeln."
+        }
+      ]
+    },
+    {
+      "template_id": "hydrangea_macrophylla",
+      "name": "Bauernhortensie",
+      "plant_type": "shrub",
+      "description": "Blüht am alten Holz – daher nur vorsichtig ausputzen, nie radikal herunterschneiden.",
+      "rules": [
+        {
+          "rule_id": "hyd_prune",
+          "care_type": "prune",
+          "title": "Ausputzen nach letztem Frost",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Nur alte Blütenstände direkt über dem ersten gesunden Knospenpaar abschneiden."
+        },
+        {
+          "rule_id": "hyd_fert",
+          "care_type": "fertilize",
+          "title": "Hortensiendünger geben",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6],
+          "preferred_day": 10,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Hortensien- oder Rhododendrondünger (bei blauen Sorten Alaun)",
+          "notes": "Gut angießen."
+        }
+      ]
+    },
+    {
+      "template_id": "hydrangea_paniculata",
+      "name": "Rispenhortensie",
+      "plant_type": "shrub",
+      "description": "Blüht am neuen Holz – kräftiger Rückschnitt im zeitigen Frühjahr fördert große Rispen.",
+      "rules": [
+        {
+          "rule_id": "pan_prune",
+          "care_type": "prune",
+          "title": "Kräftiger Frühjahrsschnitt",
+          "schedule_mode": "seasonal_windows",
+          "months": [2, 3],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Vorjahrestriebe kräftig auf 2–3 Augen zurückschneiden."
+        },
+        {
+          "rule_id": "pan_fert",
+          "care_type": "fertilize",
+          "title": "Kompost / Strauchdünger",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organischer Blühsträucher-Dünger"
+        }
+      ]
+    },
+    {
+      "template_id": "lavender",
+      "name": "Lavendel",
+      "plant_type": "perennial",
+      "description": "Zwei Schnitte pro Jahr verhindern das Verkahlen von unten.",
+      "rules": [
+        {
+          "rule_id": "lav_spring",
+          "care_type": "prune",
+          "title": "Frühjahrsschnitt (1/3 bis 2/3 einkürzen)",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Nicht ins völlig alte, blattlose Holz schneiden."
+        },
+        {
+          "rule_id": "lav_summer",
+          "care_type": "prune",
+          "title": "Sommerschnitt nach Blüte",
+          "schedule_mode": "seasonal_windows",
+          "months": [8],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Verblühte Stängel samt oberem Laub um ca. ein Drittel zurückschneiden."
+        }
+      ]
+    },
+    {
+      "template_id": "hedge_deciduous",
+      "name": "Laubhecke (Liguster / Hainbuche)",
+      "plant_type": "hedge",
+      "description": "Schnittverträgliche Laubhecke mit Haupt- und Formschnitt unter Beachtung der Vogelschutzzeit.",
+      "rules": [
+        {
+          "rule_id": "hedge_fert",
+          "care_type": "fertilize",
+          "title": "Hecken-Frühjahrsdüngung",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 10,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Reifer Kompost oder organischer Heckendünger",
+          "dosage_text": "ca. 60 g pro laufenden Meter"
+        },
+        {
+          "rule_id": "hedge_cut_1",
+          "care_type": "prune",
+          "title": "Johannisschnitt (Formschnitt)",
+          "schedule_mode": "seasonal_windows",
+          "months": [6],
+          "preferred_day": 24,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Vor dem Schnitt auf Vogelnester prüfen! Trapezförmig (unten breiter als oben) schneiden."
+        },
+        {
+          "rule_id": "hedge_cut_2",
+          "care_type": "prune",
+          "title": "Spätsommer-Formschnitt",
+          "schedule_mode": "seasonal_windows",
+          "months": [8, 9],
+          "preferred_day": 25,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Leichter Nachschnitt der neuen Triebe vor dem Herbst."
+        }
+      ]
+    },
+    {
+      "template_id": "hedge_laurel",
+      "name": "Kirschlorbeer / Immergrüne Hecke",
+      "plant_type": "hedge",
+      "description": "Immergrüne Hecke – am besten mit Handschere schneiden, um braune Blattränder zu vermeiden.",
+      "rules": [
+        {
+          "rule_id": "laurel_fert",
+          "care_type": "fertilize",
+          "title": "Düngen (Frühjahr & Sommer)",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 7],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Langzeitdünger für Immergrüne"
+        },
+        {
+          "rule_id": "laurel_prune",
+          "care_type": "prune",
+          "title": "Formschnitt (nicht bei starker Sonne)",
+          "schedule_mode": "seasonal_windows",
+          "months": [6, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Bei bedecktem Himmel bevorzugt per Bypass-/Handschere zurückschneiden."
+        }
+      ]
+    },
+    {
+      "template_id": "fruit_apple_pear",
+      "name": "Apfel- & Birnbaum (Kernobst)",
+      "plant_type": "tree",
+      "description": "Klassischer Erziehungs- bzw. Erhaltungsschnitt im Winter plus Sommerschnitt für Wasserschosse.",
+      "rules": [
+        {
+          "rule_id": "apple_winter",
+          "care_type": "prune",
+          "title": "Winterschnitt (frostfrei)",
+          "schedule_mode": "seasonal_windows",
+          "months": [1, 2, 3],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 10,
+          "notes": "Nur bei Temperaturen über -5 °C schneiden. Nach innen wachsende und kreuzende Äste entfernen."
+        },
+        {
+          "rule_id": "apple_fert",
+          "care_type": "fertilize",
+          "title": "Baumscheibe düngen & mulchen",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organischer Obstbaumdünger / Kompost"
+        },
+        {
+          "rule_id": "apple_summer",
+          "care_type": "prune",
+          "title": "Sommerschnitt (Wasserschosse)",
+          "schedule_mode": "seasonal_windows",
+          "months": [7, 8],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Senkrechte Wasserschosse auslichten, damit Früchte gut ausfärben."
+        }
+      ]
+    },
+    {
+      "template_id": "fruit_cherry_plum",
+      "name": "Kirsch- & Pflaumenbaum (Steinobst)",
+      "plant_type": "tree",
+      "description": "Steinobst wird direkt nach der Ernte im Sommer geschnitten (bessere Wundheilung, kein Gummifluss).",
+      "rules": [
+        {
+          "rule_id": "cherry_fert",
+          "care_type": "fertilize",
+          "title": "Frühjahrsdüngung",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 10,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Kompost / Obstbaumdünger"
+        },
+        {
+          "rule_id": "cherry_prune",
+          "care_type": "prune",
+          "title": "Sommerschnitt nach der Ernte",
+          "schedule_mode": "seasonal_windows",
+          "months": [7, 8, 9],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Unmittelbar nach der Ernte bei trockenem Wetter schneiden."
+        }
+      ]
+    },
+    {
+      "template_id": "berry_raspberry_summer",
+      "name": "Sommerhimbeeren",
+      "plant_type": "shrub",
+      "description": "Tragen an zweijährigen Ruten – abgetragene Ruten direkt nach der Ernte bodennah abschneiden.",
+      "rules": [
+        {
+          "rule_id": "rasp_fert",
+          "care_type": "fertilize",
+          "title": "Beerendünger & Mulchen",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organischer Beerendünger"
+        },
+        {
+          "rule_id": "rasp_prune",
+          "care_type": "prune",
+          "title": "Abgetragene Ruten bodennah entfernen",
+          "schedule_mode": "seasonal_windows",
+          "months": [8],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Nur alte, verholzte Ruten entfernen; ca. 8–10 kräftige Jungruten pro Meter stehen lassen."
+        }
+      ]
+    },
+    {
+      "template_id": "berry_currant",
+      "name": "Johannisbeere & Stachelbeere",
+      "plant_type": "shrub",
+      "description": "Auslichtungsschnitt nach Ernte oder im Spätwinter hält Sträucher vital.",
+      "rules": [
+        {
+          "rule_id": "curr_fert",
+          "care_type": "fertilize",
+          "title": "Düngen (Kompost / Beerendünger)",
+          "schedule_mode": "seasonal_windows",
+          "months": [3, 6],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Organischer Beerendünger"
+        },
+        {
+          "rule_id": "curr_prune",
+          "care_type": "prune",
+          "title": "Auslichtungsschnitt (alte Triebe > 3 Jahre)",
+          "schedule_mode": "seasonal_windows",
+          "months": [2, 8],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Dunkel gefärbte, überalterte Ruten bodennah herausschneiden."
+        }
+      ]
+    },
+    {
+      "template_id": "rhododendron",
+      "name": "Rhododendron",
+      "plant_type": "shrub",
+      "description": "Moorbeetpflanze – sauren Boden erhalten, Verblühtes ausbrechen.",
+      "rules": [
+        {
+          "rule_id": "rhodo_fert",
+          "care_type": "fertilize",
+          "title": "Moorbeet- / Rhododendrondünger",
+          "schedule_mode": "seasonal_windows",
+          "months": [4, 6],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Sauer wirkender Rhododendrondünger",
+          "notes": "Keinen Kalk verwenden!"
+        },
+        {
+          "rule_id": "rhodo_deadhead",
+          "care_type": "prune",
+          "title": "Verblühte Dolden vorsichtig ausbrechen",
+          "schedule_mode": "seasonal_windows",
+          "months": [6],
+          "preferred_day": 20,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Darunter sitzende junge Triebknospen nicht beschädigen."
+        }
+      ]
+    },
+    {
+      "template_id": "veggie_tomato",
+      "name": "Tomaten (Freiland / Gewächshaus)",
+      "plant_type": "vegetable",
+      "description": "Starkzehrer mit regelmäßiger Flüssigdüngung und Geiztrieb-Kontrolle im Sommer.",
+      "rules": [
+        {
+          "rule_id": "tom_fert",
+          "care_type": "fertilize",
+          "title": "Tomaten flüssig düngen",
+          "schedule_mode": "interval",
+          "interval_days": 14,
+          "active_months": [5, 6, 7, 8],
+          "lead_days": 2,
+          "product": "Flüssiger Tomatendünger (kaliumbetont)",
+          "notes": "Mit Gießwasser verabreichen."
+        },
+        {
+          "rule_id": "tom_prune",
+          "care_type": "prune",
+          "title": "Ausgeizen & unterste Blätter entfernen",
+          "schedule_mode": "interval",
+          "interval_days": 7,
+          "active_months": [6, 7, 8],
+          "lead_days": 1,
+          "notes": "Seitentriebe in den Blattachseln regelmäßig ausbrechen."
+        }
+      ]
+    },
+    {
+      "template_id": "herbs_mediterranean",
+      "name": "Mediterrane Kräuter (Rosmarin / Thymian / Salbei)",
+      "plant_type": "perennial",
+      "description": "Anspruchslose Kräuter mit kräftigem Frühjahrsschnitt.",
+      "rules": [
+        {
+          "rule_id": "herb_prune",
+          "care_type": "prune",
+          "title": "Frühjahrsrückschnitt",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Um etwa ein Drittel einkürzen; bei Salbei und Thymian immer grüne Blattansätze stehen lassen."
+        },
+        {
+          "rule_id": "herb_fert",
+          "care_type": "fertilize",
+          "title": "Leichte Kompostgabe",
+          "schedule_mode": "seasonal_windows",
+          "months": [5],
+          "preferred_day": 10,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Sparsam düngen – zu viele Nährstoffe mindern das Aroma."
+        }
+      ]
+    },
+    {
+      "template_id": "houseplant_tropical",
+      "name": "Tropische Grünpflanze (Monstera / Ficus / Philodendron)",
+      "plant_type": "houseplant",
+      "description": "Zimmerpflanze mit regelmäßiger Gieß- und Düngepflege während der Wachstumsmonate.",
+      "rules": [
+        {
+          "rule_id": "hp_water",
+          "care_type": "water",
+          "title": "Gießen & Substratfeuchte prüfen",
+          "schedule_mode": "interval",
+          "interval_days": 7,
+          "active_months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          "lead_days": 1,
+          "notes": "Oberste 2–3 cm Substrat antrocknen lassen, Staunässe im Übertopf vermeiden."
+        },
+        {
+          "rule_id": "hp_fert",
+          "care_type": "fertilize",
+          "title": "Flüssigdüngen",
+          "schedule_mode": "interval",
+          "interval_days": 14,
+          "active_months": [3, 4, 5, 6, 7, 8, 9],
+          "lead_days": 3,
+          "product": "Grünpflanzen-Flüssigdünger",
+          "notes": "Oktober bis Februar Winterpause einhalten."
+        },
+        {
+          "rule_id": "hp_repot",
+          "care_type": "repot",
+          "title": "Umtopfen prüfen",
+          "schedule_mode": "seasonal_windows",
+          "months": [3],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "notes": "Bei stark durchwurzeltem Topf in 2–4 cm größeren Topf umsetzen."
+        }
+      ]
+    },
+    {
+      "template_id": "houseplant_orchid",
+      "name": "Orchidee (Phalaenopsis)",
+      "plant_type": "houseplant",
+      "description": "Wöchentliches Tauchbad, schwache Düngung und Rückschnitt verblühter Rispen.",
+      "rules": [
+        {
+          "rule_id": "orch_water",
+          "care_type": "water",
+          "title": "Tauchbad (kalkarmes Wasser)",
+          "schedule_mode": "interval",
+          "interval_days": 9,
+          "active_months": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+          "lead_days": 1,
+          "notes": "10–15 Minuten in zimmerwarmem Wasser tauchen, anschließend gründlich abtropfen lassen."
+        },
+        {
+          "rule_id": "orch_fert",
+          "care_type": "fertilize",
+          "title": "Orchideendünger (schwach dosiert)",
+          "schedule_mode": "interval",
+          "interval_days": 28,
+          "active_months": [3, 4, 5, 6, 7, 8, 9, 10],
+          "lead_days": 3,
+          "product": "Orchideen-Flüssigdünger (halbe Herstellerangabe)"
+        },
+        {
+          "rule_id": "orch_repot",
+          "care_type": "repot",
+          "title": "Orchideensubstrat prüfen / erneuern",
+          "schedule_mode": "seasonal_windows",
+          "months": [4],
+          "preferred_day": 15,
+          "window_display": "span",
+          "lead_days": 7,
+          "product": "Grobe Pinienrinde / Orchideensubstrat"
+        }
+      ]
+    }
+  ]
+}

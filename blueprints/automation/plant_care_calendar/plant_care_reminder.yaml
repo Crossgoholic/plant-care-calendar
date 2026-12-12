@@ -1,0 +1,67 @@
+blueprint:
+  name: Pflanzenpflege Erinnerung
+  description: >
+    Sendet zu einer festgelegten Uhrzeit eine Übersicht aller heute fälligen oder überfälligen
+    Pflanzen- und Rasenpflege-Aufgaben (inkl. Produkt- & Mengenangaben sowie Frosthinweisen).
+  domain: automation
+  author: Plant Care Calendar
+  source_url: https://github.com/Crossgoholic/plant-care-calendar/blob/main/blueprints/automation/plant_care_calendar/plant_care_reminder.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    due_sensor:
+      name: Sensor für fällige Aufgaben
+      description: Wähle den Sensor „Fällige Aufgaben“ der Integration Pflanzenpflege Kalender.
+      selector:
+        entity:
+          domain: sensor
+          integration: plant_care_calendar
+    reminder_time:
+      name: Erinnerungszeit
+      description: Uhrzeit, zu der die Erinnerung geprüft und gesendet wird.
+      default: "09:00:00"
+      selector:
+        time:
+    include_upcoming_days:
+      name: Auch bald fällige Aufgaben einbeziehen (Tage)
+      description: "0 = nur heute fällige & überfällige Aufgaben, > 0 = z. B. nächste 3 Tage."
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 1
+          unit_of_measurement: Tage
+    notify_action:
+      name: Benachrichtigungs-Aktion(en)
+      description: >
+        Definiere hier deine gewünschte Benachrichtigung (z. B. mobile_app oder persistent_notification).
+        Die Variable {{ care_result.tasks }} enthält die gefundenen Aufgaben.
+      selector:
+        action: {}
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input reminder_time
+
+variables:
+  due_sensor_entity: !input due_sensor
+  lookahead_days: !input include_upcoming_days
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ states(due_sensor_entity) | int(0) > 0 or (lookahead_days | int(0) > 0) }}
+
+actions:
+  - action: plant_care_calendar.get_tasks
+    data:
+      status: open
+      days_ahead: "{{ lookahead_days | int(0) }}"
+    response_variable: care_result
+  - if:
+      - condition: template
+        value_template: "{{ care_result.count | int(0) > 0 }}"
+    then: !input notify_action
