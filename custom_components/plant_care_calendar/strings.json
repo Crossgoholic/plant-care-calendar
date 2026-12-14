@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Pflanzenpflege Kalender einrichten",
-        "description": "Konfiguriere Sprache, Einzelpflanzen-Geräte, mehrjährigen Planungshorizont, Wetterhinweise und optionale API-Schlüssel für öffentliche Pflanzenquellen.",
+        "description": "Konfiguriere Sprache, Einzelpflanzen-Geräte, mehrjährigen Planungshorizont, Wetterhinweise sowie optionale API-Schlüssel (inkl. OpenRouter KI-Anreicherung).",
         "data": {
           "title": "Name",
           "language": "Sprache",
@@ -14,7 +14,10 @@
           "temperature_entity": "Temperatur-Sensor (optional für Frostwarnung)",
           "perenual_api_key": "Perenual API-Key (optional, für Perenual-Suche)",
           "openplantbook_client_id": "OpenPlantbook Client-ID (optional)",
-          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)",
+          "openrouter_api_key": "OpenRouter API-Key (optional, für KI-Pflegeregeln)",
+          "openrouter_model": "OpenRouter Modell-ID (z. B. google/gemini-2.5-flash oder :free-Modell)",
+          "climate_region": "Klimaregion-Kontext für KI-Empfehlungen"
         }
       }
     },
@@ -35,7 +38,10 @@
           "temperature_entity": "Temperatur-Sensor (optional)",
           "perenual_api_key": "Perenual API-Key (optional)",
           "openplantbook_client_id": "OpenPlantbook Client-ID (optional)",
-          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)"
+          "openplantbook_client_secret": "OpenPlantbook Client-Secret (optional)",
+          "openrouter_api_key": "OpenRouter API-Key (optional, für KI-Pflegeregeln)",
+          "openrouter_model": "OpenRouter Modell-ID (z. B. google/gemini-2.5-flash oder :free-Modell)",
+          "climate_region": "Klimaregion-Kontext für KI-Empfehlungen"
         }
       }
     }

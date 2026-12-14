@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 import json
 import logging
 from pathlib import Path
+import re
 import time
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import SCHEDULE_INTERVAL, SCHEDULE_SEASONAL
+from .templates_loader import load_builtin_templates
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ def _extract_months_from_text(text: str) -> list[int]:
     low = text.lower()
     found: set[int] = set()
     for word, m in MONTH_NAME_MAP.items():
-        if word in low:
+        if re.search(rf"\b{re.escape(word)}\b", low):
             found.add(m)
     return sorted(found)
 
@@ -180,6 +182,157 @@ def default_rules_for_type(plant_type: str, summary: str = "", language: str = "
         _make_rule("prune", "Rückschnitt" if is_de else "Pruning", months=prune_months[:3]),
         _make_rule("fertilize", "Düngen" if is_de else "Fertilizing", months=[4, 6]),
     ]
+
+
+_TEMPLATE_MATCH_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "lawn_shade": ("schattenrasen", "shade lawn"),
+    "lawn_ornamental": ("zierrasen", "ornamental lawn"),
+    "lawn_sport": ("rasen", "gebrauchsrasen", "spielrasen", "sportrasen", "lawn"),
+    "rose_shrub": ("rose", "rosen", "kletterrose", "strauchrose", "beetrose"),
+    "hydrangea_paniculata": ("rispenhortensie", "hydrangea paniculata"),
+    "hydrangea_macrophylla": ("hortensie", "bauernhortensie", "hydrangea"),
+    "lavender": ("lavendel", "lavandula", "lavender"),
+    "hedge_laurel": ("kirschlorbeer", "prunus laurocerasus", "lorbeerkirsche"),
+    "hedge_deciduous": ("liguster", "hainbuche", "buchenhecke", "hecke", "privet", "hornbeam"),
+    "fruit_cherry_plum": ("kirsch", "süßkirsche", "sauerkirsche", "pflaume", "zwetschge", "mirabelle", "aprikose", "pfirsich", "cherry", "plum"),
+    "fruit_apple_pear": ("apfel", "birne", "quitte", "apple", "pear", "malus"),
+    "berry_raspberry_summer": ("himbeere", "brombeere", "raspberry", "blackberry"),
+    "berry_currant": ("johannisbeere", "stachelbeere", "currant", "gooseberry"),
+    "rhododendron": ("rhododendron", "azalee", "azalea"),
+    "veggie_tomato": ("tomate", "tomato", "solanum lycopersicum"),
+    "herbs_mediterranean": ("rosmarin", "thymian", "salbei", "oregano", "rosemary", "thyme", "sage"),
+    "houseplant_orchid": ("orchidee", "phalaenopsis", "orchid"),
+    "houseplant_tropical": ("monstera", "ficus", "philodendron", "zimmerpflanze", "fensterblatt", "grünlilie"),
+}
+
+
+def match_builtin_template_rules(title: str, *, language: str = "de") -> tuple[str, list[dict[str, Any]]] | None:
+    """Match a plant name/title against curated DACH templates and return (plant_type, fresh_rules)."""
+    low = title.lower()
+    templates = {t.template_id: t for t in load_builtin_templates(language)}
+    today_iso = date.today().isoformat()
+    for tpl_id, keywords in _TEMPLATE_MATCH_KEYWORDS.items():
+        if any(kw in low for kw in keywords):
+            tpl = templates.get(tpl_id)
+            if tpl:
+                rules = []
+                for idx, r in enumerate(tpl.rules, start=1):
+                    d = r.to_dict()
+                    d["rule_id"] = f"tpl_{uuid4().hex[:8]}_{idx}"
+                    d["anchor_date"] = today_iso
+                    rules.append(d)
+                return tpl.plant_type, rules
+    return None
+
+
+def _extract_wikipedia_care_rules(
+    title: str,
+    full_text: str,
+    detected_type: str,
+    *,
+    language: str = "de",
+) -> tuple[str, list[dict[str, Any]]]:
+    """Derive species-specific rules from curated template match and/or Wikipedia care sentences."""
+    is_de = language.lower().startswith("de")
+
+    matched = match_builtin_template_rules(title, language=language)
+    if matched:
+        return matched
+
+    # Split full Wikipedia plain text into sentences and inspect care-related ones
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", full_text) if len(s.strip()) > 15]
+    care_buckets: dict[str, tuple[list[int], list[str]]] = {
+        "prune": ([], []),
+        "fertilize": ([], []),
+        "water": ([], []),
+        "protect": ([], []),
+        "repot": ([], []),
+    }
+
+    for sent in sentences:
+        low = sent.lower()
+        sent_months = _extract_months_from_text(sent)
+        if any(k in low for k in ("schnitt", "zurückschneid", "schneid", "auslicht", "einkürz", "prune", "pruning")):
+            care_buckets["prune"][0].extend(sent_months)
+            if len(care_buckets["prune"][1]) < 2:
+                care_buckets["prune"][1].append(sent[:220])
+        if any(k in low for k in ("düng", "kompost", "nährstoff", "fertiliz")):
+            care_buckets["fertilize"][0].extend(sent_months)
+            if len(care_buckets["fertilize"][1]) < 2:
+                care_buckets["fertilize"][1].append(sent[:220])
+        if any(k in low for k in ("gieß", "bewässer", "wasserbedarf", "staunässe", "trockenheit", "water")):
+            care_buckets["water"][0].extend(sent_months)
+            if len(care_buckets["water"][1]) < 2:
+                care_buckets["water"][1].append(sent[:220])
+        if any(k in low for k in ("winterschutz", "frost", "überwinter", "kälteempfindlich", "winter")):
+            care_buckets["protect"][0].extend(sent_months)
+            if len(care_buckets["protect"][1]) < 2:
+                care_buckets["protect"][1].append(sent[:220])
+        if any(k in low for k in ("umtopf", "repot")):
+            care_buckets["repot"][0].extend(sent_months)
+            if len(care_buckets["repot"][1]) < 2:
+                care_buckets["repot"][1].append(sent[:220])
+
+    extracted_rules: list[dict[str, Any]] = []
+    if care_buckets["prune"][0] or care_buckets["prune"][1]:
+        months = sorted(set(care_buckets["prune"][0]))[:4] or [3, 4]
+        extracted_rules.append(
+            _make_rule(
+                "prune",
+                "Rückschnitt" if is_de else "Pruning",
+                months=months,
+                notes=" ".join(care_buckets["prune"][1]),
+            )
+        )
+    if care_buckets["fertilize"][0] or care_buckets["fertilize"][1]:
+        months = sorted(set(care_buckets["fertilize"][0]))[:4] or [4, 6]
+        extracted_rules.append(
+            _make_rule(
+                "fertilize",
+                "Düngen" if is_de else "Fertilizing",
+                months=months,
+                notes=" ".join(care_buckets["fertilize"][1]),
+            )
+        )
+    if care_buckets["water"][1]:
+        low_w = " ".join(care_buckets["water"][1]).lower()
+        w_days = 14 if any(k in low_w for k in ("wenig", "trocken", "sparsam", "low")) else 5 if "viel" in low_w else 7
+        extracted_rules.append(
+            _make_rule(
+                "water",
+                "Gießen" if is_de else "Watering",
+                schedule_mode=SCHEDULE_INTERVAL,
+                interval_days=w_days,
+                active_months=list(range(1, 13)) if detected_type == "houseplant" else [4, 5, 6, 7, 8, 9],
+                lead_days=1,
+                notes=" ".join(care_buckets["water"][1]),
+            )
+        )
+    if care_buckets["protect"][1]:
+        months = sorted(set(care_buckets["protect"][0]))[:3] or [10, 11]
+        extracted_rules.append(
+            _make_rule(
+                "protect",
+                "Winterschutz / Überwinterung" if is_de else "Winter Protection",
+                months=months,
+                notes=" ".join(care_buckets["protect"][1]),
+            )
+        )
+    if care_buckets["repot"][1]:
+        months = sorted(set(care_buckets["repot"][0]))[:2] or [3, 4]
+        extracted_rules.append(
+            _make_rule(
+                "repot",
+                "Umtopfen prüfen" if is_de else "Check Repotting",
+                months=months,
+                repeat_years=2,
+                notes=" ".join(care_buckets["repot"][1]),
+            )
+        )
+
+    if extracted_rules:
+        return detected_type, extracted_rules
+    return detected_type, default_rules_for_type(detected_type, full_text[:1000], language=language)
 
 
 # ---------------------------------------------------------------------------
@@ -268,8 +421,9 @@ async def fetch_wikipedia_draft(
         "action": "query",
         "pageids": page_id,
         "prop": "extracts|pageimages|info",
-        "exintro": "1",
         "explaintext": "1",
+        "exsectionformat": "plain",
+        "exchars": "7000",
         "inprop": "url",
         "piprop": "thumbnail",
         "pithumbsize": "320",
@@ -290,16 +444,20 @@ async def fetch_wikipedia_draft(
         raise ValueError(f"Wikipedia page {source_id} not found")
     title = str(page.get("title") or source_id)
     extract = str(page.get("extract") or "").strip()
-    plant_type = _detect_plant_type_from_text(f"{title} {extract}")
+    detected_type = _detect_plant_type_from_text(f"{title} {extract[:1200]}")
+    plant_type, rules = _extract_wikipedia_care_rules(
+        title, extract, detected_type, language=language
+    )
+    intro_only = extract.split("\n\n", 1)[0][:500]
     return {
         "name": title,
         "plant_type": plant_type,
-        "notes": f"{extract[:500]}\nQuelle: {page.get('fullurl', '')}".strip(),
+        "notes": f"{intro_only}\nQuelle: {page.get('fullurl', '')}".strip(),
         "source": "wikipedia",
         "source_id": source_id,
         "source_url": page.get("fullurl", ""),
         "image_url": (page.get("thumbnail") or {}).get("source", ""),
-        "rules": default_rules_for_type(plant_type, extract, language=language),
+        "rules": rules,
     }
 
 

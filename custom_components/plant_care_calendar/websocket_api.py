@@ -10,9 +10,10 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN, OPEN_STATUSES, STATUS_DUE, STATUS_OVERDUE
+from .ai_enrichment import enrich_plant_with_openrouter, merge_enriched_rules
+from .const import DOMAIN, OPEN_STATUSES, PLANT_TYPES, STATUS_DUE, STATUS_OVERDUE
 from .coordinator import PlantCareCoordinator
-from .public_sources import preview_public_plant_draft, search_public_sources
+from .public_sources import default_rules_for_type, preview_public_plant_draft, search_public_sources
 from .scheduler import format_dosage
 
 
@@ -82,6 +83,13 @@ def _build_dashboard_payload(coord: PlantCareCoordinator) -> dict[str, Any]:
             "openplantdb": True,
             "perenual": bool(coord.perenual_api_key),
             "openplantbook": bool(opb_id and opb_secret),
+            "openrouter": bool(coord.openrouter_api_key),
+        },
+        "openrouter_model": coord.openrouter_model,
+        "climate_region": coord.climate_region,
+        "starter_rules_by_type": {
+            pt: default_rules_for_type(pt, language=coord.language)
+            for pt in PLANT_TYPES
         },
         "temp_c": coord.temp_c,
         "weather_state": coord.weather_state,
@@ -613,6 +621,61 @@ async def ws_import_public_plant(
     connection.send_result(msg["id"], {"plant": plant.to_dict(), "dashboard": _build_dashboard_payload(coord)})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/enrich_plant_rules",
+        vol.Required("name"): str,
+        vol.Optional("plant_type", default="custom"): str,
+        vol.Optional("area_id"): str,
+        vol.Optional("area_sqm"): vol.Any(None, float, int),
+        vol.Optional("notes", default=""): str,
+        vol.Optional("existing_rules"): list,
+        vol.Optional("mode", default="replace"): vol.In(("replace", "merge")),
+    }
+)
+@websocket_api.async_response
+async def ws_enrich_plant_rules(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    coord = _get_coordinator(hass)
+    if not coord:
+        connection.send_error(msg["id"], "not_configured", "Integration not configured")
+        return
+    try:
+        area_name = coord.get_area_name(msg["area_id"]) if msg.get("area_id") else ""
+        sqm = float(msg["area_sqm"]) if msg.get("area_sqm") not in (None, "") else None
+        enriched = await enrich_plant_with_openrouter(
+            hass,
+            api_key=coord.openrouter_api_key,
+            model=coord.openrouter_model,
+            climate_region=coord.climate_region,
+            language=coord.language,
+            plant_name=msg["name"],
+            plant_type=msg.get("plant_type", "custom"),
+            area_name=area_name,
+            area_sqm=sqm,
+            existing_notes=msg.get("notes", ""),
+            default_lead_days=coord.default_lead_days,
+        )
+        mode = msg.get("mode", "replace")
+        existing = msg.get("existing_rules") or []
+        final_rules = merge_enriched_rules(existing, enriched["rules"], mode=mode)
+    except Exception as err:
+        connection.send_error(msg["id"], "enrich_failed", str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "plant_type": enriched["plant_type"],
+            "notes": enriched["notes"],
+            "rules": final_rules,
+            "model_used": enriched.get("model_used", coord.openrouter_model),
+        },
+    )
+
+
 def async_register_websocket_commands(hass: HomeAssistant) -> None:
     """Register all WebSocket commands idempotently."""
     domain_data = hass.data.setdefault(DOMAIN, {})
@@ -637,6 +700,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         ws_search_public_plants,
         ws_preview_public_plant,
         ws_import_public_plant,
+        ws_enrich_plant_rules,
     ):
         websocket_api.async_register_command(hass, cmd)
     domain_data["ws_registered"] = True

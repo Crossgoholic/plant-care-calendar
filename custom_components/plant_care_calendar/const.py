@@ -22,12 +22,17 @@ CONF_CALENDAR_HORIZON_YEARS = "calendar_horizon_years"
 CONF_PERENUAL_API_KEY = "perenual_api_key"
 CONF_OPENPLANTBOOK_CLIENT_ID = "openplantbook_client_id"
 CONF_OPENPLANTBOOK_CLIENT_SECRET = "openplantbook_client_secret"
+CONF_OPENROUTER_API_KEY = "openrouter_api_key"
+CONF_OPENROUTER_MODEL = "openrouter_model"
+CONF_CLIMATE_REGION = "climate_region"
 
 DEFAULT_TITLE = "Pflanzenpflege"
 DEFAULT_LANGUAGE = "de"
 DEFAULT_PER_PLANT_DEVICES = True
 DEFAULT_LEAD_DAYS = 7
 DEFAULT_CALENDAR_HORIZON_YEARS = 3
+DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash"
+DEFAULT_CLIMATE_REGION = "Mitteleuropa (DACH)"
 
 # Plant types
 PLANT_TYPES = (

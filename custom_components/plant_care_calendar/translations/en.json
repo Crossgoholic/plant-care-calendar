@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Plant Care Calendar",
-        "description": "Configure language, per-plant Home Assistant devices, multi-year calendar horizon, weather hints, and optional API credentials for public plant sources.",
+        "description": "Configure language, per-plant Home Assistant devices, multi-year calendar horizon, weather hints, and optional API credentials (including OpenRouter AI enrichment).",
         "data": {
           "title": "Name",
           "language": "Language",
@@ -14,7 +14,10 @@
           "temperature_entity": "Temperature sensor (optional for frost hints)",
           "perenual_api_key": "Perenual API Key (optional)",
           "openplantbook_client_id": "OpenPlantbook Client ID (optional)",
-          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)"
+          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)",
+          "openrouter_api_key": "OpenRouter API Key (optional, for AI care rules)",
+          "openrouter_model": "OpenRouter Model ID (e.g. google/gemini-2.5-flash or :free model)",
+          "climate_region": "Climate region context for AI recommendations"
         }
       }
     },
@@ -35,7 +38,10 @@
           "temperature_entity": "Temperature sensor (optional)",
           "perenual_api_key": "Perenual API Key (optional)",
           "openplantbook_client_id": "OpenPlantbook Client ID (optional)",
-          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)"
+          "openplantbook_client_secret": "OpenPlantbook Client Secret (optional)",
+          "openrouter_api_key": "OpenRouter API Key (optional, for AI care rules)",
+          "openrouter_model": "OpenRouter Model ID (e.g. google/gemini-2.5-flash or :free model)",
+          "climate_region": "Climate region context for AI recommendations"
         }
       }
     }

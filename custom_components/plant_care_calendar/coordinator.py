@@ -18,17 +18,22 @@ from .const import (
     ACTION_COMPLETED,
     ACTION_SKIPPED,
     CONF_CALENDAR_HORIZON_YEARS,
+    CONF_CLIMATE_REGION,
     CONF_DEFAULT_LEAD_DAYS,
     CONF_LANGUAGE,
     CONF_OPENPLANTBOOK_CLIENT_ID,
     CONF_OPENPLANTBOOK_CLIENT_SECRET,
+    CONF_OPENROUTER_API_KEY,
+    CONF_OPENROUTER_MODEL,
     CONF_PERENUAL_API_KEY,
     CONF_PER_PLANT_DEVICES,
     CONF_TEMPERATURE_ENTITY,
     CONF_WEATHER_ENTITY,
     DEFAULT_CALENDAR_HORIZON_YEARS,
+    DEFAULT_CLIMATE_REGION,
     DEFAULT_LANGUAGE,
     DEFAULT_LEAD_DAYS,
+    DEFAULT_OPENROUTER_MODEL,
     DEFAULT_PER_PLANT_DEVICES,
     DOMAIN,
     OPEN_STATUSES,
@@ -116,6 +121,20 @@ class PlantCareCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(cfg.get(CONF_OPENPLANTBOOK_CLIENT_ID) or "").strip(),
             str(cfg.get(CONF_OPENPLANTBOOK_CLIENT_SECRET) or "").strip(),
         )
+
+    @property
+    def openrouter_api_key(self) -> str:
+        return str(merged_entry_config(self.entry).get(CONF_OPENROUTER_API_KEY) or "").strip()
+
+    @property
+    def openrouter_model(self) -> str:
+        val = str(merged_entry_config(self.entry).get(CONF_OPENROUTER_MODEL) or "").strip()
+        return val or DEFAULT_OPENROUTER_MODEL
+
+    @property
+    def climate_region(self) -> str:
+        val = str(merged_entry_config(self.entry).get(CONF_CLIMATE_REGION) or "").strip()
+        return val or DEFAULT_CLIMATE_REGION
 
     @property
     def weather_entity(self) -> str | None:

@@ -11,18 +11,23 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_CALENDAR_HORIZON_YEARS,
+    CONF_CLIMATE_REGION,
     CONF_DEFAULT_LEAD_DAYS,
     CONF_LANGUAGE,
     CONF_OPENPLANTBOOK_CLIENT_ID,
     CONF_OPENPLANTBOOK_CLIENT_SECRET,
+    CONF_OPENROUTER_API_KEY,
+    CONF_OPENROUTER_MODEL,
     CONF_PERENUAL_API_KEY,
     CONF_PER_PLANT_DEVICES,
     CONF_TEMPERATURE_ENTITY,
     CONF_TITLE,
     CONF_WEATHER_ENTITY,
     DEFAULT_CALENDAR_HORIZON_YEARS,
+    DEFAULT_CLIMATE_REGION,
     DEFAULT_LANGUAGE,
     DEFAULT_LEAD_DAYS,
+    DEFAULT_OPENROUTER_MODEL,
     DEFAULT_PER_PLANT_DEVICES,
     DEFAULT_TITLE,
     DOMAIN,
@@ -96,6 +101,15 @@ def _build_schema(defaults: dict[str, Any], *, include_title: bool) -> vol.Schem
     fields[
         vol.Optional(CONF_OPENPLANTBOOK_CLIENT_SECRET, default=defaults.get(CONF_OPENPLANTBOOK_CLIENT_SECRET, ""))
     ] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+    fields[
+        vol.Optional(CONF_OPENROUTER_API_KEY, default=defaults.get(CONF_OPENROUTER_API_KEY, ""))
+    ] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+    fields[
+        vol.Optional(CONF_OPENROUTER_MODEL, default=defaults.get(CONF_OPENROUTER_MODEL, DEFAULT_OPENROUTER_MODEL))
+    ] = selector.TextSelector()
+    fields[
+        vol.Optional(CONF_CLIMATE_REGION, default=defaults.get(CONF_CLIMATE_REGION, DEFAULT_CLIMATE_REGION))
+    ] = selector.TextSelector()
 
     return vol.Schema(fields)
 

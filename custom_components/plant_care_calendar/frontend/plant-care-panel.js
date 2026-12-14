@@ -55,6 +55,8 @@ class PlantCarePanel extends HTMLElement {
     this._publicSearching = false;
     this._publicImportArea = "";
     this._editingPlant = null;
+    this._rulesTouched = false;
+    this._enriching = false;
     this._tplModal = null;
     this._completeModal = null;
     this._error = "";
@@ -184,6 +186,34 @@ class PlantCarePanel extends HTMLElement {
       this._error = err?.message || String(err);
       this._render();
     }
+  }
+
+  _findMatchingTemplates(name) {
+    const q = String(name || "").trim().toLowerCase();
+    if (q.length < 2 || !this._data?.templates) return [];
+    const tokens = q.split(/\s+/).filter((w) => w.length >= 3);
+    return this._data.templates
+      .filter((t) => {
+        const hay = `${t.name} ${t.description || ""}`.toLowerCase();
+        return hay.includes(q) || tokens.some((tok) => hay.includes(tok));
+      })
+      .slice(0, 3);
+  }
+
+  _renderTemplateSuggestionsHtml(name) {
+    const matches = this._findMatchingTemplates(name);
+    if (!matches.length) return "";
+    return `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:rgba(102,187,106,0.1); border:1px solid rgba(102,187,106,0.3);">
+        <span style="font-size:12px;">💡 Passende Vorlage gefunden:</span>
+        ${matches
+          .map(
+            (m) =>
+              `<button type="button" class="sm ep-apply-tpl" data-tpl-id="${this._esc(m.template_id)}">${this._esc(m.name)} (${m.rules.length} Regeln) übernehmen</button>`
+          )
+          .join("")}
+      </div>
+    `;
   }
 
   _calcDosagePreview(sqm, perSqm, text) {
@@ -574,6 +604,7 @@ class PlantCarePanel extends HTMLElement {
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button id="btn-edit-plant" class="sec">Bearbeiten</button>
+            ${this._data?.public_sources?.openrouter ? `<button id="btn-detail-enrich">✨ KI-Regeln anreichern</button>` : ""}
             <button id="btn-save-as-tpl" class="sec">Als Vorlage speichern</button>
             <button id="btn-delete-plant" class="danger">Löschen</button>
           </div>
@@ -910,9 +941,21 @@ class PlantCarePanel extends HTMLElement {
             <input id="ep-notes" type="text" value="${this._esc(p.notes || "")}" />
           </div>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 8px;">
+          <div id="ep-tpl-suggestions">${!p.plant_id ? this._renderTemplateSuggestionsHtml(p.name) : ""}</div>
+
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin:12px 0 8px;">
             <strong>Pflegeregeln (${p.rules.length})</strong>
-            <button id="ep-add-rule" class="sm">+ Regel hinzufügen</button>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              ${
+                this._data?.public_sources?.openrouter
+                  ? p.plant_id || p.rules.length > 0
+                    ? `<button type="button" id="ep-enrich-merge" class="sm sec" ${this._enriching ? "disabled" : ""}>${this._enriching ? "KI arbeitet…" : "✨ KI: Fehlende ergänzen"}</button>
+                       <button type="button" id="ep-enrich-replace" class="sm" ${this._enriching ? "disabled" : ""}>${this._enriching ? "KI arbeitet…" : "✨ KI: Regeln neu generieren"}</button>`
+                    : `<button type="button" id="ep-enrich-replace" class="sm" ${this._enriching ? "disabled" : ""}>${this._enriching ? "KI arbeitet…" : "✨ Regeln mit OpenRouter generieren"}</button>`
+                  : `<span style="font-size:11px; color:var(--secondary-text-color);">OpenRouter optional in HA-Optionen aktivierbar</span>`
+              }
+              <button type="button" id="ep-add-rule" class="sm sec">+ Regel hinzufügen</button>
+            </div>
           </div>
           ${p.rules
             .map(
@@ -1244,33 +1287,120 @@ class PlantCarePanel extends HTMLElement {
     });
 
     // New / Edit custom plant modal
+    const cloneStarterRules = (ptype) => {
+      const map = this._data?.starter_rules_by_type || {};
+      const src = map[ptype] || map.custom || [
+        {
+          care_type: "fertilize",
+          title: "Düngen",
+          schedule_mode: "seasonal_windows",
+          months: [4, 7],
+          active_months: [3, 4, 5, 6, 7, 8, 9],
+          interval_days: 42,
+          lead_days: this._data.default_lead_days || 7,
+          product: "",
+          dosage_per_sqm: null,
+          dosage_text: "",
+          notes: "",
+        },
+      ];
+      return JSON.parse(JSON.stringify(src));
+    };
+
+    const bindSuggestionPills = () => {
+      root.querySelectorAll(".ep-apply-tpl").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          this._syncEditingPlantFromDom();
+          const tpl = this._data.templates.find((t) => t.template_id === btn.dataset.tplId);
+          if (!tpl) return;
+          this._editingPlant.plant_type = tpl.plant_type;
+          if (!this._editingPlant.name?.trim()) this._editingPlant.name = tpl.name;
+          if (!this._editingPlant.notes?.trim() && tpl.description) this._editingPlant.notes = tpl.description;
+          if (!this._editingPlant.area_sqm && tpl.default_area_sqm) this._editingPlant.area_sqm = tpl.default_area_sqm;
+          this._editingPlant.rules = JSON.parse(JSON.stringify(tpl.rules)).map((r, i) => ({
+            ...r,
+            rule_id: `tpl_${Date.now()}_${i}`,
+          }));
+          this._rulesTouched = true;
+          this._showToast(`Vorlage „${tpl.name}“ übernommen`);
+        })
+      );
+    };
+    bindSuggestionPills();
+
+    root.querySelector("#ep-name")?.addEventListener("input", (e) => {
+      const box = root.querySelector("#ep-tpl-suggestions");
+      if (box && !this._editingPlant?.plant_id) {
+        box.innerHTML = this._renderTemplateSuggestionsHtml(e.target.value);
+        bindSuggestionPills();
+      }
+    });
+
+    root.querySelector("#ep-type")?.addEventListener("change", (e) => {
+      this._syncEditingPlantFromDom();
+      if (!this._editingPlant.plant_id && !this._rulesTouched) {
+        this._editingPlant.rules = cloneStarterRules(e.target.value);
+        this._render();
+      }
+    });
+
+    const runOpenRouterEnrich = async (mode) => {
+      this._syncEditingPlantFromDom();
+      if (!this._editingPlant.name?.trim()) {
+        this._error = "Bitte zuerst einen Pflanzennamen eingeben, damit OpenRouter passende Regeln erstellen kann.";
+        this._render();
+        return;
+      }
+      this._enriching = true;
+      this._error = "";
+      this._render();
+      try {
+        const res = await this._ws("enrich_plant_rules", {
+          name: this._editingPlant.name,
+          plant_type: this._editingPlant.plant_type,
+          area_id: this._editingPlant.area_id,
+          area_sqm: this._editingPlant.area_sqm,
+          notes: this._editingPlant.notes || "",
+          existing_rules: this._editingPlant.rules || [],
+          mode,
+        });
+        this._editingPlant.plant_type = res.plant_type || this._editingPlant.plant_type;
+        if (res.notes && (!this._editingPlant.notes?.trim() || mode === "replace")) {
+          this._editingPlant.notes = res.notes;
+        }
+        this._editingPlant.rules = res.rules;
+        this._rulesTouched = true;
+        this._showToast(`KI-Regeln geladen (${res.model_used})`);
+      } catch (err) {
+        this._error = err?.message || String(err);
+      } finally {
+        this._enriching = false;
+        this._render();
+      }
+    };
+    root.querySelector("#ep-enrich-replace")?.addEventListener("click", () => runOpenRouterEnrich("replace"));
+    root.querySelector("#ep-enrich-merge")?.addEventListener("click", () => runOpenRouterEnrich("merge"));
+
     root.querySelector("#btn-new-plant")?.addEventListener("click", () => {
+      this._rulesTouched = false;
       this._editingPlant = {
         plant_id: null,
         name: "",
-        plant_type: "custom",
+        plant_type: "shrub",
         area_id: this._data.areas[0]?.area_id || "garden",
         area_sqm: null,
         notes: "",
-        rules: [
-          {
-            care_type: "fertilize",
-            title: "Düngen",
-            schedule_mode: "seasonal_windows",
-            months: [4, 7],
-            active_months: [3, 4, 5, 6, 7, 8, 9],
-            interval_days: 42,
-            lead_days: this._data.default_lead_days || 7,
-            product: "",
-            dosage_per_sqm: null,
-            dosage_text: "",
-            notes: "",
-          },
-        ],
+        rules: cloneStarterRules("shrub"),
       };
       this._render();
     });
     root.querySelector("#btn-edit-plant")?.addEventListener("click", () => {
+      this._rulesTouched = true;
+      this._editingPlant = JSON.parse(JSON.stringify(this._plantDetail.plant));
+      this._render();
+    });
+    root.querySelector("#btn-detail-enrich")?.addEventListener("click", () => {
+      this._rulesTouched = true;
       this._editingPlant = JSON.parse(JSON.stringify(this._plantDetail.plant));
       this._render();
     });
@@ -1280,6 +1410,7 @@ class PlantCarePanel extends HTMLElement {
     });
     root.querySelector("#ep-add-rule")?.addEventListener("click", () => {
       this._syncEditingPlantFromDom();
+      this._rulesTouched = true;
       this._editingPlant.rules.push({
         care_type: "prune",
         title: "Schneiden",
@@ -1295,15 +1426,22 @@ class PlantCarePanel extends HTMLElement {
       });
       this._render();
     });
+    root.querySelectorAll(".er-title, .er-care, .er-interval, .er-product, .er-dosage, .er-dtext, .er-notes").forEach((el) =>
+      el.addEventListener("change", () => {
+        this._rulesTouched = true;
+      })
+    );
     root.querySelectorAll(".er-mode").forEach((sel) =>
       sel.addEventListener("change", () => {
         this._syncEditingPlantFromDom();
+        this._rulesTouched = true;
         this._render();
       })
     );
     root.querySelectorAll(".er-win-m").forEach((btn) =>
       btn.addEventListener("click", () => {
         this._syncEditingPlantFromDom();
+        this._rulesTouched = true;
         const r = this._editingPlant.rules[Number(btn.dataset.ridx)];
         const m = Number(btn.dataset.m);
         r.months = r.months || [];
@@ -1314,6 +1452,7 @@ class PlantCarePanel extends HTMLElement {
     root.querySelectorAll(".er-act-m").forEach((btn) =>
       btn.addEventListener("click", () => {
         this._syncEditingPlantFromDom();
+        this._rulesTouched = true;
         const r = this._editingPlant.rules[Number(btn.dataset.ridx)];
         const m = Number(btn.dataset.m);
         r.active_months = r.active_months || [];
@@ -1326,6 +1465,7 @@ class PlantCarePanel extends HTMLElement {
     root.querySelectorAll(".er-del").forEach((btn) =>
       btn.addEventListener("click", () => {
         this._syncEditingPlantFromDom();
+        this._rulesTouched = true;
         this._editingPlant.rules.splice(Number(btn.dataset.ridx), 1);
         this._render();
       })
