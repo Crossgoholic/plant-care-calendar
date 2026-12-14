@@ -665,7 +665,7 @@ async def ws_enrich_plant_rules(
         existing = msg.get("existing_rules") or []
         final_rules = merge_enriched_rules(existing, enriched["rules"], mode=mode)
     except Exception as err:
-        connection.send_error(msg["id"], "enrich_failed", str(err))
+        connection.send_error(msg["id"], "enrich_failed", str(err) or type(err).__name__)
         return
     connection.send_result(
         msg["id"],

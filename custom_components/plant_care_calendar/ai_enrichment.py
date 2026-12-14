@@ -222,6 +222,8 @@ async def enrich_plant_with_openrouter(
     body: dict[str, Any] = {
         "model": model or DEFAULT_OPENROUTER_MODEL,
         "temperature": 0.2,
+        "max_tokens": 2500,
+        "reasoning": {"effort": "none"},
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
@@ -232,20 +234,28 @@ async def enrich_plant_with_openrouter(
     session = async_get_clientsession(hass)
 
     async def _post(req_body: dict[str, Any]) -> dict[str, Any]:
-        async with session.post(
-            OPENROUTER_URL,
-            headers=headers,
-            json=req_body,
-            timeout=aiohttp.ClientTimeout(total=60),
-        ) as resp:
-            text = await resp.text()
-            if resp.status in (400, 422) and "response_format" in req_body:
-                # Retry once without response_format for models that reject it
-                retry_body = {k: v for k, v in req_body.items() if k != "response_format"}
-                return await _post(retry_body)
-            if resp.status != 200:
-                raise RuntimeError(f"OpenRouter HTTP {resp.status}: {text[:300]}")
-            return json.loads(text)
+        try:
+            async with session.post(
+                OPENROUTER_URL,
+                headers=headers,
+                json=req_body,
+                timeout=aiohttp.ClientTimeout(total=90),
+            ) as resp:
+                text = await resp.text()
+                if resp.status in (400, 422):
+                    if "response_format" in req_body:
+                        retry_body = {k: v for k, v in req_body.items() if k != "response_format"}
+                        return await _post(retry_body)
+                    if "reasoning" in req_body:
+                        retry_body = {k: v for k, v in req_body.items() if k != "reasoning"}
+                        return await _post(retry_body)
+                if resp.status != 200:
+                    raise RuntimeError(f"OpenRouter HTTP {resp.status}: {text[:300]}")
+                return json.loads(text)
+        except TimeoutError as err:
+            raise RuntimeError(
+                f"OpenRouter Zeitüberschreitung nach 90 s (Modell '{model or DEFAULT_OPENROUTER_MODEL}' antwortet zu langsam)"
+            ) from err
 
     resp_json = await _post(body)
     if resp_json.get("error"):
