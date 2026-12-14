@@ -336,33 +336,168 @@ def _extract_wikipedia_care_rules(
 
 
 # ---------------------------------------------------------------------------
-# 1. Wikipedia (keyless, DE & EN)
+# 1. Wikipedia (keyless, DE & EN, with strict plant/garden filtering)
 # ---------------------------------------------------------------------------
 
+_WIKI_EXCLUDE_MARKERS: tuple[str, ...] = (
+    "begriffsklärung",
+    "disambiguation",
+    "may refer to",
+    "steht für:",
+    "schauspieler",
+    "schauspielerin",
+    "politiker",
+    "sänger",
+    "sängerin",
+    "schriftsteller",
+    "journalist",
+    "journalistin",
+    "bundeskanzler",
+    "ddr-bürger",
+    "filmtitel",
+    "spielfilm",
+    "fernsehserie",
+    "seifenoper",
+    "musikgruppe",
+    "band (",
+    "konzentrationslager",
+    "unternehmen",
+    "markenname",
+    "süßware",
+    "barkultur",
+    "farbname",
+    "tierart",
+    "vogelart",
+    "insekt",
+    "käfer",
+    "schmetterling",
+    "falter",
+    "säugetier",
+    "fischart",
+    "reptil",
+    "amphibie",
+    "pilzart",
+    "ständerpilz",
+    "schlauchpilz",
+    "bakterie",
+    "animal",
+    "insect",
+    "beetle",
+    "butterfly",
+    "bird",
+    "mammal",
+    "fungus",
+    "mushroom",
+    "arthropoda",
+    "lepidoptera",
+    "coleoptera",
+    "fungi",
+)
 
-async def search_wikipedia(
-    hass: HomeAssistant,
-    query: str,
+_WIKI_PLANT_MARKERS: tuple[str, ...] = (
+    "pflanzenart",
+    "pflanzengattung",
+    "pflanzenfamilie",
+    "pflanzenunterfamilie",
+    "pflanzenhybride",
+    "pflanzen",
+    "gewächse",
+    "bedecktsamer",
+    "samenpflanzen",
+    "blütenpflanze",
+    "zierpflanze",
+    "nutzpflanze",
+    "heilpflanze",
+    "arzneipflanze",
+    "gewürzpflanze",
+    "zimmerpflanze",
+    "balkonpflanze",
+    "gartenpflanze",
+    "sorte des",
+    "sorte der",
+    "apfelsorte",
+    "kirschsorte",
+    "obstsorte",
+    "rosensorte",
+    "kernobst",
+    "steinobst",
+    "beerenobst",
+    "gemüse",
+    "strauch",
+    "halbstrauch",
+    "kleinstrauch",
+    "baum",
+    "staude",
+    "kraut",
+    "süßgräser",
+    "rasen",
+    "grünfläche",
+    "hecke",
+    "sukkulente",
+    "palme",
+    "farn",
+    "species of flowering plant",
+    "species of plant",
+    "genus of",
+    "plant family",
+    "ornamental plant",
+    "perennial",
+    "shrub",
+    "herb",
+    "vegetable",
+    "houseplant",
+    "cultivar",
+    "lawn",
+    "turf",
+)
+
+
+def is_plant_wikipedia_page(
+    title: str,
+    extract: str,
+    categories: list[str],
     *,
-    language: str = "de",
-    limit: int = 8,
+    has_taxobox: bool = False,
+) -> tuple[bool, int]:
+    """Return (is_plant, relevance_score) for a Wikipedia search candidate."""
+    hay = f"{title} {extract} {' '.join(categories)}".lower()
+    if any(bad in hay for bad in _WIKI_EXCLUDE_MARKERS):
+        return False, -100
+    # Biographical birth/death markers like "(* 1956"
+    if re.search(r"\(\*\s*\d{4}", extract):
+        return False, -100
+
+    plant_hits = sum(1 for good in _WIKI_PLANT_MARKERS if good in hay)
+    if plant_hits == 0:
+        return False, 0
+
+    score = plant_hits * 10
+    if has_taxobox:
+        score += 20
+    if any(k in hay for k in ("pflanzenart", "pflanzengattung", "zierpflanze", "nutzpflanze", "apfelsorte", "species of")):
+        score += 15
+    return True, score
+
+
+async def _wiki_query(
+    session: aiohttp.ClientSession,
+    url: str,
+    gsrsearch: str,
+    limit: int,
 ) -> list[dict[str, Any]]:
-    """Search Wikipedia articles for plant species without any API key."""
-    lang = "de" if language.lower().startswith("de") else "en"
-    session = async_get_clientsession(hass)
-    url = f"https://{lang}.wikipedia.org/w/api.php"
     params = {
         "action": "query",
         "generator": "search",
-        "gsrsearch": query,
+        "gsrsearch": gsrsearch,
         "gsrlimit": str(limit),
-        "prop": "extracts|pageimages|info",
+        "prop": "extracts|pageimages|info|categories",
         "exintro": "1",
         "explaintext": "1",
-        "exsentences": "4",
+        "exsentences": "3",
         "inprop": "url",
         "piprop": "thumbnail",
         "pithumbsize": "240",
+        "cllimit": "25",
         "format": "json",
     }
     async with session.get(
@@ -374,11 +509,69 @@ async def search_wikipedia(
         if resp.status != 200:
             raise RuntimeError(f"Wikipedia HTTP {resp.status}")
         data = await resp.json()
-
     pages = list((data.get("query") or {}).get("pages", {}).values())
     pages.sort(key=lambda p: p.get("index", 999))
+    return pages
+
+
+async def search_wikipedia(
+    hass: HomeAssistant,
+    query: str,
+    *,
+    language: str = "de",
+    limit: int = 8,
+    filter_plants: bool = True,
+) -> list[dict[str, Any]]:
+    """Search Wikipedia articles with dual botanical query + strict plant/garden filtering."""
+    lang = "de" if language.lower().startswith("de") else "en"
+    session = async_get_clientsession(hass)
+    url = f"https://{lang}.wikipedia.org/w/api.php"
+
+    if filter_plants:
+        taxobox_tpl = "Taxobox" if lang == "de" else "Speciesbox"
+        fetch_n = max(12, limit * 2)
+        taxobox_pages, general_pages = await asyncio.gather(
+            _wiki_query(session, url, f'{query} hastemplate:"{taxobox_tpl}"', fetch_n),
+            _wiki_query(session, url, query, fetch_n),
+            return_exceptions=True,
+        )
+        if isinstance(taxobox_pages, Exception) and isinstance(general_pages, Exception):
+            raise general_pages
+        taxobox_list = [] if isinstance(taxobox_pages, Exception) else taxobox_pages
+        general_list = [] if isinstance(general_pages, Exception) else general_pages
+
+        merged: dict[int, tuple[dict[str, Any], bool, int]] = {}
+        for idx, p in enumerate(general_list):
+            merged[int(p["pageid"])] = (p, False, idx)
+        for idx, p in enumerate(taxobox_list):
+            pid = int(p["pageid"])
+            if pid in merged:
+                merged[pid] = (merged[pid][0], True, min(merged[pid][2], idx))
+            else:
+                merged[pid] = (p, True, idx)
+
+        scored: list[tuple[int, int, dict[str, Any]]] = []
+        q_low = query.strip().lower()
+        for p, has_taxobox, orig_idx in merged.values():
+            title = str(p.get("title") or "")
+            extract = str(p.get("extract") or "").strip()
+            cats = [c.get("title", "") for c in p.get("categories") or []]
+            ok, score = is_plant_wikipedia_page(title, extract, cats, has_taxobox=has_taxobox)
+            if not ok:
+                continue
+            if q_low in title.lower():
+                score += 12
+            if title.lower().startswith(q_low):
+                score += 8
+            scored.append((score, orig_idx, p))
+
+        scored.sort(key=lambda item: (-item[0], item[1]))
+        selected_pages = [p for _, _, p in scored[:limit]]
+    else:
+        selected_pages = (await _wiki_query(session, url, query, limit))[:limit]
+
     hits: list[dict[str, Any]] = []
-    for p in pages:
+    for p in selected_pages:
         title = str(p.get("title") or "")
         extract = str(p.get("extract") or "").strip()
         plant_type = _detect_plant_type_from_text(f"{title} {extract}")
@@ -977,6 +1170,7 @@ async def search_public_sources(
     openplantbook_client_secret: str = "",
     limit: int = 8,
     force_refresh_openplantdb: bool = False,
+    filter_plants: bool = True,
 ) -> dict[str, Any]:
     """Query one or all enabled public plant sources and return unified hits + non-fatal source errors."""
     q = query.strip()
@@ -985,7 +1179,13 @@ async def search_public_sources(
 
     tasks: dict[str, Any] = {}
     if source in ("all", "wikipedia"):
-        tasks["wikipedia"] = search_wikipedia(hass, q, language=language, limit=limit)
+        tasks["wikipedia"] = search_wikipedia(
+            hass,
+            q,
+            language=language,
+            limit=limit,
+            filter_plants=filter_plants,
+        )
     if source in ("all", "openplantdb"):
         tasks["openplantdb"] = search_openplantdb(hass, q, limit=limit, force_refresh=force_refresh_openplantdb)
     if source in ("all", "perenual") and perenual_api_key:

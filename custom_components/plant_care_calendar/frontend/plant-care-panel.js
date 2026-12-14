@@ -51,6 +51,7 @@ class PlantCarePanel extends HTMLElement {
     this._calendarAllMonths = false;
     this._publicQuery = "";
     this._publicSource = "all";
+    this._publicFilterPlants = true;
     this._publicResults = null;
     this._publicSearching = false;
     this._publicImportArea = "";
@@ -787,10 +788,14 @@ class PlantCarePanel extends HTMLElement {
           <select id="pub-area" title="Zielbereich für Direkt-Import">
             ${d.areas.map((a) => `<option value="${this._esc(a.area_id)}" ${areaId === a.area_id ? "selected" : ""}>Import in: ${this._esc(a.name)}</option>`).join("")}
           </select>
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+            <input id="pub-unfiltered" type="checkbox" ${!this._publicFilterPlants ? "checked" : ""} />
+            Auch ungefiltert suchen
+          </label>
           <button id="btn-pub-search">${this._publicSearching ? "Suche läuft…" : "Suchen"}</button>
         </div>
         <div style="font-size:11px; color:var(--secondary-text-color);">
-          Hinweis: Bei der allerersten OpenPlantDB-Suche wird der CC0-Katalog einmalig lokal im Speicher zwischengespeichert (~10–25 s), danach blitzschnell.
+          Wikipedia-Treffer werden automatisch auf Pflanzen, Sträucher, Bäume, Rasen & Sorten gefiltert (Personen, Filme, Orte & Tiere werden ausgeblendet).
         </div>
       </div>
 
@@ -1562,17 +1567,27 @@ class PlantCarePanel extends HTMLElement {
     root.querySelector("#pub-area")?.addEventListener("change", (e) => {
       this._publicImportArea = e.target.value;
     });
+    root.querySelector("#pub-unfiltered")?.addEventListener("change", (e) => {
+      this._publicFilterPlants = !e.target.checked;
+    });
     const runPublicSearch = async () => {
       const q = root.querySelector("#pub-query")?.value?.trim() ?? this._publicQuery.trim();
       const src = root.querySelector("#pub-source")?.value ?? this._publicSource;
+      const unfiltered = root.querySelector("#pub-unfiltered")?.checked ?? !this._publicFilterPlants;
       this._publicQuery = q;
       this._publicSource = src;
+      this._publicFilterPlants = !unfiltered;
       if (!q) return;
       this._publicSearching = true;
       this._error = "";
       this._render();
       try {
-        this._publicResults = await this._ws("search_public_plants", { query: q, source: src, limit: 10 });
+        this._publicResults = await this._ws("search_public_plants", {
+          query: q,
+          source: src,
+          limit: 10,
+          filter_plants: this._publicFilterPlants,
+        });
       } catch (err) {
         this._error = err?.message || String(err);
       } finally {

@@ -511,6 +511,7 @@ async def ws_import_plan_package(
         ),
         vol.Optional("limit", default=8): int,
         vol.Optional("force_refresh_openplantdb", default=False): bool,
+        vol.Optional("filter_plants", default=True): bool,
     }
 )
 @websocket_api.async_response
@@ -534,6 +535,7 @@ async def ws_search_public_plants(
         openplantbook_client_secret=opb_secret,
         limit=max(1, min(30, int(msg.get("limit", 8)))),
         force_refresh_openplantdb=bool(msg.get("force_refresh_openplantdb", False)),
+        filter_plants=bool(msg.get("filter_plants", True)),
     )
     connection.send_result(msg["id"], res)
 
