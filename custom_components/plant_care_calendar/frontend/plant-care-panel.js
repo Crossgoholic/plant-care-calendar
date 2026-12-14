@@ -1582,12 +1582,23 @@ class PlantCarePanel extends HTMLElement {
       this._error = "";
       this._render();
       try {
-        this._publicResults = await this._ws("search_public_plants", {
+        const wsPayload = {
           query: q,
           source: src,
           limit: 10,
-          filter_plants: this._publicFilterPlants,
-        });
+          ...(this._publicFilterPlants ? {} : { filter_plants: false }),
+        };
+        try {
+          this._publicResults = await this._ws("search_public_plants", wsPayload);
+        } catch (firstErr) {
+          const msg = firstErr?.message || String(firstErr);
+          if (msg.includes("filter_plants")) {
+            this._publicResults = await this._ws("search_public_plants", { query: q, source: src, limit: 10 });
+            this._error = "Hinweis: Das HA-Backend läuft noch auf einer älteren Version – bitte Home Assistant einmal komplett neu starten.";
+          } else {
+            throw firstErr;
+          }
+        }
       } catch (err) {
         this._error = err?.message || String(err);
       } finally {
