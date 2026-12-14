@@ -627,10 +627,10 @@ async def ws_import_public_plant(
     {
         vol.Required("type"): f"{DOMAIN}/enrich_plant_rules",
         vol.Required("name"): str,
-        vol.Optional("plant_type", default="custom"): str,
-        vol.Optional("area_id"): str,
+        vol.Optional("plant_type", default="custom"): vol.Any(None, str),
+        vol.Optional("area_id"): vol.Any(None, str),
         vol.Optional("area_sqm"): vol.Any(None, float, int),
-        vol.Optional("notes", default=""): str,
+        vol.Optional("notes", default=""): vol.Any(None, str),
         vol.Optional("existing_rules"): list,
         vol.Optional("mode", default="replace"): vol.In(("replace", "merge")),
     }

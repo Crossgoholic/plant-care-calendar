@@ -68,6 +68,20 @@ def test_strip_fences_sanitize_and_merge() -> None:
     assert sanitized["plant_type"] == "shrub"
     assert sanitized["rules"][0]["months"] == [7, 8]
 
+    # Top-level list & dict notes resilience
+    list_sanitized = _sanitize_ai_payload(
+        [{"care_type": "water", "title": "Gießen", "schedule_mode": "interval", "interval_days": 5}],
+        fallback_plant_type="houseplant",
+    )
+    assert list_sanitized["plant_type"] == "houseplant"
+    assert list_sanitized["rules"][0]["interval_days"] == 5
+
+    dict_notes = _sanitize_ai_payload(
+        {"notes": {"standort": "sonnig", "boden": "durchlässig"}, "rules": [{"care_type": "prune", "title": "Schnitt", "months": [3]}]},
+        fallback_plant_type="shrub",
+    )
+    assert "standort: sonnig" in dict_notes["notes"]
+
     existing = [
         {"care_type": "water", "title": "Gießen"},
         {"care_type": "prune", "title": "Winterschnitt"},

@@ -42,17 +42,28 @@ def _strip_json_fences(text: str) -> str:
 
 
 def _sanitize_ai_payload(
-    raw: dict[str, Any],
+    raw: dict[str, Any] | list[Any],
     *,
     fallback_plant_type: str,
     default_lead_days: int = 7,
 ) -> dict[str, Any]:
     """Validate and normalize OpenRouter JSON output into safe CareRule dicts."""
+    if isinstance(raw, list):
+        raw = {"rules": raw}
+    if not isinstance(raw, dict):
+        raise ValueError("OpenRouter returned invalid JSON structure")
+
     ptype = str(raw.get("plant_type") or fallback_plant_type).strip().lower()
     if ptype not in PLANT_TYPES:
         ptype = fallback_plant_type if fallback_plant_type in PLANT_TYPES else "custom"
 
-    notes = str(raw.get("notes") or "").strip()
+    raw_notes = raw.get("notes") or ""
+    if isinstance(raw_notes, dict):
+        notes = " | ".join(f"{k}: {v}" for k, v in raw_notes.items() if v)
+    elif isinstance(raw_notes, list):
+        notes = " ".join(str(x) for x in raw_notes if x)
+    else:
+        notes = str(raw_notes).strip()
     today_iso = date.today().isoformat()
     rules_out: list[dict[str, Any]] = []
 
@@ -225,10 +236,10 @@ async def enrich_plant_with_openrouter(
             OPENROUTER_URL,
             headers=headers,
             json=req_body,
-            timeout=aiohttp.ClientTimeout(total=45),
+            timeout=aiohttp.ClientTimeout(total=60),
         ) as resp:
             text = await resp.text()
-            if resp.status == 400 and "response_format" in req_body:
+            if resp.status in (400, 422) and "response_format" in req_body:
                 # Retry once without response_format for models that reject it
                 retry_body = {k: v for k, v in req_body.items() if k != "response_format"}
                 return await _post(retry_body)
@@ -237,10 +248,19 @@ async def enrich_plant_with_openrouter(
             return json.loads(text)
 
     resp_json = await _post(body)
+    if resp_json.get("error"):
+        err_obj = resp_json["error"]
+        err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+        raise RuntimeError(f"OpenRouter Fehler: {err_msg}")
     choices = resp_json.get("choices") or []
     if not choices:
         raise RuntimeError("OpenRouter returned empty choices")
-    content = str((choices[0].get("message") or {}).get("content") or "")
+    msg_obj = choices[0].get("message") or {}
+    content = str(msg_obj.get("content") or "").strip()
+    if not content and msg_obj.get("reasoning"):
+        content = str(msg_obj.get("reasoning") or "").strip()
+    if not content:
+        raise RuntimeError("OpenRouter returned empty message content")
     parsed = json.loads(_strip_json_fences(content))
     sanitized = _sanitize_ai_payload(
         parsed,

@@ -86,6 +86,20 @@ class PlantCarePanel extends HTMLElement {
       .replaceAll("'", "&#39;");
   }
 
+  _formatError(err) {
+    if (!err) return "Unbekannter Fehler";
+    if (typeof err === "string") return err;
+    if (typeof err.message === "string" && err.message) return err.message;
+    if (err.error) return this._formatError(err.error);
+    if (typeof err.body?.message === "string" && err.body.message) return err.body.message;
+    try {
+      const json = JSON.stringify(err);
+      return json && json !== "{}" ? json : String(err);
+    } catch {
+      return String(err);
+    }
+  }
+
   async _ws(type, payload = {}) {
     return this._hass.callWS({ type: `plant_care_calendar/${type}`, ...payload });
   }
@@ -120,7 +134,7 @@ class PlantCarePanel extends HTMLElement {
         }
       }
     } catch (err) {
-      this._error = err?.message || String(err);
+      this._error = this._formatError(err);
     } finally {
       this._loading = false;
       this._render();
@@ -137,7 +151,7 @@ class PlantCarePanel extends HTMLElement {
         year: this._calendarYear,
       });
     } catch (err) {
-      this._error = err?.message || String(err);
+      this._error = this._formatError(err);
     }
     this._render();
   }
@@ -162,7 +176,7 @@ class PlantCarePanel extends HTMLElement {
       }
       this._showToast(`Erledigt: ${task.title}`);
     } catch (err) {
-      this._error = err?.message || String(err);
+      this._error = this._formatError(err);
       this._render();
     }
   }
@@ -184,7 +198,7 @@ class PlantCarePanel extends HTMLElement {
       }
       this._showToast(`Übersprungen: ${task.title}`);
     } catch (err) {
-      this._error = err?.message || String(err);
+      this._error = this._formatError(err);
       this._render();
     }
   }
@@ -917,6 +931,7 @@ class PlantCarePanel extends HTMLElement {
       <div class="modal-bg">
         <div class="modal">
           <h2 style="margin-top:0;">${p.plant_id ? "Pflanze bearbeiten" : "Neue Pflanze / Rasenfläche"}</h2>
+          ${this._error ? `<div class="banner-err">${this._esc(this._error)}</div>` : ""}
           <div class="form-grid">
             <div class="field">
               <label>Name</label>
@@ -1360,15 +1375,18 @@ class PlantCarePanel extends HTMLElement {
       this._error = "";
       this._render();
       try {
-        const res = await this._ws("enrich_plant_rules", {
+        const payload = {
           name: this._editingPlant.name,
-          plant_type: this._editingPlant.plant_type,
-          area_id: this._editingPlant.area_id,
-          area_sqm: this._editingPlant.area_sqm,
+          plant_type: this._editingPlant.plant_type || "custom",
           notes: this._editingPlant.notes || "",
           existing_rules: this._editingPlant.rules || [],
           mode,
-        });
+        };
+        if (this._editingPlant.area_id) payload.area_id = this._editingPlant.area_id;
+        if (this._editingPlant.area_sqm !== null && this._editingPlant.area_sqm !== undefined) {
+          payload.area_sqm = this._editingPlant.area_sqm;
+        }
+        const res = await this._ws("enrich_plant_rules", payload);
         this._editingPlant.plant_type = res.plant_type || this._editingPlant.plant_type;
         if (res.notes && (!this._editingPlant.notes?.trim() || mode === "replace")) {
           this._editingPlant.notes = res.notes;
@@ -1377,7 +1395,7 @@ class PlantCarePanel extends HTMLElement {
         this._rulesTouched = true;
         this._showToast(`KI-Regeln geladen (${res.model_used})`);
       } catch (err) {
-        this._error = err?.message || String(err);
+        this._error = this._formatError(err);
       } finally {
         this._enriching = false;
         this._render();
@@ -1600,7 +1618,7 @@ class PlantCarePanel extends HTMLElement {
           }
         }
       } catch (err) {
-        this._error = err?.message || String(err);
+        this._error = this._formatError(err);
       } finally {
         this._publicSearching = false;
         this._render();
@@ -1630,7 +1648,7 @@ class PlantCarePanel extends HTMLElement {
           };
           this._render();
         } catch (err) {
-          this._error = err?.message || String(err);
+          this._error = this._formatError(err);
           this._render();
         }
       })
@@ -1648,7 +1666,7 @@ class PlantCarePanel extends HTMLElement {
           await this._openPlantDetail(res.plant.plant_id);
           this._showToast(`Importiert: ${res.plant.name}`);
         } catch (err) {
-          this._error = err?.message || String(err);
+          this._error = this._formatError(err);
           this._render();
         }
       })
@@ -1686,7 +1704,7 @@ class PlantCarePanel extends HTMLElement {
         this._data = res.dashboard;
         this._showToast(`Backup importiert (${res.imported.plants} Pflanzen)`);
       } catch (err) {
-        this._error = err?.message || String(err);
+        this._error = this._formatError(err);
         this._render();
       }
     };
@@ -1704,7 +1722,7 @@ class PlantCarePanel extends HTMLElement {
         this._data = res.dashboard;
         this._showToast(`Planpaket importiert (${res.imported_count} Vorlagen)`);
       } catch (err) {
-        this._error = err?.message || String(err);
+        this._error = this._formatError(err);
         this._render();
       }
     });
